@@ -64,13 +64,13 @@ void main() {
       );
     });
 
-    test('Level 100 is RangRekha', () {
+    test('Level 100 is Bharat Threshold Masterpiece', () {
       final level =
           repository.requireLevel(100);
 
       expect(
         level.name,
-        'RangRekha',
+        'Bharat Threshold Masterpiece',
       );
 
       expect(

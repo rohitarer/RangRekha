@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_sizes.dart';
 import '../../data/level_repository.dart';
+import '../../game/controllers/coloring_controller.dart';
 import '../../game/controllers/level_controller.dart';
 import '../../game/rangoli_game.dart';
 import '../../game/systems/path_validation_system.dart';
@@ -35,16 +36,16 @@ class GameplayScreen extends StatefulWidget {
   final String? referenceAsset;
 
   @override
-  State<GameplayScreen> createState() =>
-      _GameplayScreenState();
+  State<GameplayScreen> createState() => _GameplayScreenState();
 }
 
-class _GameplayScreenState
-    extends State<GameplayScreen>
+class _GameplayScreenState extends State<GameplayScreen>
     with WidgetsBindingObserver {
   late final RangoliLevel _level;
 
   late final LevelController _levelController;
+
+  late final ColoringController _coloringController;
 
   late final RangoliGame _game;
 
@@ -56,63 +57,49 @@ class _GameplayScreenState
   void initState() {
     super.initState();
 
-    WidgetsBinding.instance.addObserver(
-      this,
-    );
+    WidgetsBinding.instance.addObserver(this);
 
-    _level =
-        LevelRepository.instance.requireLevel(
-      widget.levelNumber,
-    );
+    _level = LevelRepository.instance.requireLevel(widget.levelNumber);
 
-    _levelController =
-        LevelController(
+    _levelController = LevelController(level: _level)
+      ..addListener(_onGameplayStateChanged);
+
+    _coloringController = ColoringController(level: _level)
+      ..addListener(_onGameplayStateChanged);
+
+    _game = RangoliGame(
       level: _level,
-    )..addListener(
-            _onLevelChanged,
-          );
-
-    _game =
-        RangoliGame(
-      level: _level,
-      levelController:
-          _levelController,
-      onLevelCompleted:
-          _completeLevel,
+      levelController: _levelController,
+      coloringController: _coloringController,
+      onLevelCompleted: _completeLevel,
     );
 
     assert(
-      widget.gridSize == null ||
-          widget.gridSize ==
-              _level.gridRows,
+      widget.gridSize == null || widget.gridSize == _level.gridRows,
       'Legacy gridSize does not match repository level data.',
     );
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(
-      this,
-    );
+    WidgetsBinding.instance.removeObserver(this);
 
     _hintToken++;
 
     _levelController
-      ..removeListener(
-        _onLevelChanged,
-      )
+      ..removeListener(_onGameplayStateChanged)
+      ..dispose();
+
+    _coloringController
+      ..removeListener(_onGameplayStateChanged)
       ..dispose();
 
     super.dispose();
   }
 
   @override
-  void didChangeAppLifecycleState(
-    AppLifecycleState state,
-  ) {
-    super.didChangeAppLifecycleState(
-      state,
-    );
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
 
     switch (state) {
       case AppLifecycleState.resumed:
@@ -126,11 +113,29 @@ class _GameplayScreenState
     }
   }
 
-  String? get _referenceAsset =>
-      _level.referenceAsset ??
-      widget.referenceAsset;
+  String? get _referenceAsset => _level.referenceAsset ?? widget.referenceAsset;
 
-  void _onLevelChanged() {
+  bool get _drawingComplete =>
+      _levelController.drawingController.isLevelComplete;
+
+  bool get _hasColoring => _level.requiresColoring;
+
+  bool get _isColoringPhase =>
+      _drawingComplete && _hasColoring && !_coloringController.isComplete;
+
+  bool get _isFullyComplete {
+    if (!_drawingComplete) {
+      return false;
+    }
+
+    if (!_hasColoring) {
+      return true;
+    }
+
+    return _coloringController.isComplete;
+  }
+
+  void _onGameplayStateChanged() {
     if (!mounted) {
       return;
     }
@@ -163,7 +168,8 @@ class _GameplayScreenState
   Future<void> _completeLevel() async {
     if (_completionHandled ||
         !mounted ||
-        !_levelController.isLevelComplete) {
+        !_levelController.isLevelComplete ||
+        !_isFullyComplete) {
       return;
     }
 
@@ -171,18 +177,12 @@ class _GameplayScreenState
       _completionHandled = true;
     });
 
-    final progressController =
-        context.read<ProgressController>();
+    final progressController = context.read<ProgressController>();
 
-    final wasAlreadyCompleted =
-        progressController.isLevelCompleted(
-      _level.id,
-    );
+    final wasAlreadyCompleted = progressController.isLevelCompleted(_level.id);
 
-    final completion =
-        _levelController.completeLevel(
-      isFirstCompletion:
-          !wasAlreadyCompleted,
+    final completion = _levelController.completeLevel(
+      isFirstCompletion: !wasAlreadyCompleted,
     );
 
     if (completion == null) {
@@ -196,12 +196,9 @@ class _GameplayScreenState
     }
 
     await progressController.completeLevel(
-      levelId:
-          completion.levelId,
-      stars:
-          completion.stars,
-      coinsEarned:
-          completion.coinsEarned,
+      levelId: completion.levelId,
+      stars: completion.stars,
+      coinsEarned: completion.coinsEarned,
     );
 
     if (!mounted) {
@@ -210,11 +207,7 @@ class _GameplayScreenState
 
     /// Let the Flame celebration show before opening
     /// the completion dialog.
-    await Future<void>.delayed(
-      const Duration(
-        milliseconds: 650,
-      ),
-    );
+    await Future<void>.delayed(const Duration(milliseconds: 650));
 
     if (!mounted) {
       return;
@@ -223,73 +216,35 @@ class _GameplayScreenState
     await showGeneralDialog<void>(
       context: context,
       barrierDismissible: false,
-      barrierLabel:
-          'Level complete',
-      barrierColor:
-          AppColors.deepPurple.withValues(
-        alpha: 0.55,
-      ),
-      transitionDuration:
-          const Duration(
-        milliseconds: 350,
-      ),
-      pageBuilder: (
-        dialogContext,
-        animation,
-        secondaryAnimation,
-      ) {
+      barrierLabel: 'Level complete',
+      barrierColor: AppColors.deepPurple.withValues(alpha: 0.55),
+      transitionDuration: const Duration(milliseconds: 350),
+      pageBuilder: (dialogContext, animation, secondaryAnimation) {
         return LevelCompleteDialog(
-          levelNumber:
-              _level.id,
-          referenceAsset:
-              _referenceAsset,
-          stars:
-              completion.stars,
-          coinsEarned:
-              completion.coinsEarned,
-          score:
-              completion.score,
-          mistakes:
-              completion.mistakes,
-          hintsUsed:
-              completion.hintsUsed,
-          onNext:
-              _goToNextLevel,
-          onReplay:
-              _replayFromDialog,
-          onHome:
-              _goHomeFromDialog,
+          levelNumber: _level.id,
+          referenceAsset: _referenceAsset,
+          stars: completion.stars,
+          coinsEarned: completion.coinsEarned,
+          score: completion.score,
+          mistakes: completion.mistakes,
+          hintsUsed: completion.hintsUsed,
+          onNext: _goToNextLevel,
+          onReplay: _replayFromDialog,
+          onHome: _goHomeFromDialog,
         );
       },
-      transitionBuilder: (
-        context,
-        animation,
-        secondaryAnimation,
-        child,
-      ) {
-        final curved =
-            CurvedAnimation(
+      transitionBuilder: (context, animation, secondaryAnimation, child) {
+        final curved = CurvedAnimation(
           parent: animation,
-          curve:
-              Curves.easeOutBack,
-          reverseCurve:
-              Curves.easeIn,
+          curve: Curves.easeOutBack,
+          reverseCurve: Curves.easeIn,
         );
 
         return FadeTransition(
-          opacity:
-              animation,
-          child:
-              ScaleTransition(
-            scale:
-                Tween<double>(
-              begin: 0.88,
-              end: 1.0,
-            ).animate(
-              curved,
-            ),
-            child:
-                child,
+          opacity: animation,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.88, end: 1.0).animate(curved),
+            child: child,
           ),
         );
       },
@@ -297,270 +252,158 @@ class _GameplayScreenState
   }
 
   void _goToNextLevel() {
-    final navigator =
-        Navigator.of(context);
+    final navigator = Navigator.of(context);
 
     /// Close completion dialog.
     navigator.pop();
 
-    Future.microtask(
-      () {
-        if (!mounted) {
-          return;
-        }
+    Future.microtask(() {
+      if (!mounted) {
+        return;
+      }
 
-        final nextLevel =
-            LevelRepository.instance
-                .nextLevel(
-          _level.id,
-        );
+      final nextLevel = LevelRepository.instance.nextLevel(_level.id);
 
-        if (nextLevel == null) {
-          /// Final campaign level.
-          /// Return to the campaign map.
-          navigator.pop();
+      if (nextLevel == null) {
+        /// Final campaign level.
+        /// Return to the campaign map.
+        navigator.pop();
 
-          return;
-        }
+        return;
+      }
 
-        navigator.pushReplacement(
-          PageRouteBuilder<void>(
-            pageBuilder: (
-              context,
-              animation,
-              secondaryAnimation,
-            ) {
-              return GameplayScreen(
-                levelNumber:
-                    nextLevel.id,
-              );
-            },
-            transitionDuration:
-                const Duration(
-              milliseconds: 400,
-            ),
-            reverseTransitionDuration:
-                const Duration(
-              milliseconds: 300,
-            ),
-            transitionsBuilder: (
-              context,
-              animation,
-              secondaryAnimation,
-              child,
-            ) {
-              final fade =
+      navigator.pushReplacement(
+        PageRouteBuilder<void>(
+          pageBuilder: (context, animation, secondaryAnimation) {
+            return GameplayScreen(levelNumber: nextLevel.id);
+          },
+          transitionDuration: const Duration(milliseconds: 400),
+          reverseTransitionDuration: const Duration(milliseconds: 300),
+          transitionsBuilder: (context, animation, secondaryAnimation, child) {
+            final fade = CurvedAnimation(
+              parent: animation,
+              curve: Curves.easeOut,
+            );
+
+            final slide =
+                Tween<Offset>(
+                  begin: const Offset(0.08, 0),
+                  end: Offset.zero,
+                ).animate(
                   CurvedAnimation(
-                parent:
-                    animation,
-                curve:
-                    Curves.easeOut,
-              );
+                    parent: animation,
+                    curve: Curves.easeOutCubic,
+                  ),
+                );
 
-              final slide =
-                  Tween<Offset>(
-                begin:
-                    const Offset(
-                  0.08,
-                  0,
-                ),
-                end:
-                    Offset.zero,
-              ).animate(
-                CurvedAnimation(
-                  parent:
-                      animation,
-                  curve:
-                      Curves.easeOutCubic,
-                ),
-              );
-
-              return FadeTransition(
-                opacity:
-                    fade,
-                child:
-                    SlideTransition(
-                  position:
-                      slide,
-                  child:
-                      child,
-                ),
-              );
-            },
-          ),
-        );
-      },
-    );
+            return FadeTransition(
+              opacity: fade,
+              child: SlideTransition(position: slide, child: child),
+            );
+          },
+        ),
+      );
+    });
   }
 
   void _replayFromDialog() {
     Navigator.of(context).pop();
 
-    Future.microtask(
-      () {
-        if (!mounted) {
-          return;
-        }
+    Future.microtask(() {
+      if (!mounted) {
+        return;
+      }
 
-        _restartLevel();
-      },
-    );
+      _restartLevel();
+    });
   }
 
   void _goHomeFromDialog() {
-    final navigator =
-        Navigator.of(context);
+    final navigator = Navigator.of(context);
 
     navigator.pop();
 
-    Future.microtask(
-      () {
-        if (!mounted) {
-          return;
-        }
+    Future.microtask(() {
+      if (!mounted) {
+        return;
+      }
 
-        navigator.popUntil(
-          (route) =>
-              route.isFirst,
-        );
-      },
-    );
+      navigator.popUntil((route) => route.isFirst);
+    });
   }
 
   void _showHint() {
     if (_completionHandled ||
+        _drawingComplete ||
         !_levelController.canUseHint) {
       return;
     }
 
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor:
-          AppColors.surface,
+      backgroundColor: AppColors.surface,
       showDragHandle: true,
-      builder: (
-        bottomSheetContext,
-      ) {
+      builder: (bottomSheetContext) {
         return SafeArea(
           child: Padding(
-            padding:
-                const EdgeInsets.all(
-              AppSizes.spaceLG,
-            ),
+            padding: const EdgeInsets.all(AppSizes.spaceLG),
             child: Column(
-              mainAxisSize:
-                  MainAxisSize.min,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
                   width: 66,
                   height: 66,
-                  decoration:
-                      BoxDecoration(
-                    color:
-                        AppColors.gold
-                            .withValues(
-                      alpha: 0.14,
-                    ),
-                    shape:
-                        BoxShape.circle,
+                  decoration: BoxDecoration(
+                    color: AppColors.gold.withValues(alpha: 0.14),
+                    shape: BoxShape.circle,
                   ),
-                  child:
-                      const Icon(
-                    Icons
-                        .lightbulb_rounded,
+                  child: const Icon(
+                    Icons.lightbulb_rounded,
                     size: 36,
-                    color:
-                        AppColors.gold,
+                    color: AppColors.gold,
                   ),
                 ),
 
-                const SizedBox(
-                  height:
-                      AppSizes.spaceMD,
-                ),
+                const SizedBox(height: AppSizes.spaceMD),
 
                 Text(
                   'Need a Hint?',
-                  style:
-                      Theme.of(
-                    bottomSheetContext,
-                  )
-                          .textTheme
-                          .headlineSmall
-                          ?.copyWith(
-                            color:
-                                AppColors
-                                    .deepPurple,
-                            fontWeight:
-                                FontWeight
-                                    .w700,
-                          ),
+                  style: Theme.of(bottomSheetContext).textTheme.headlineSmall
+                      ?.copyWith(
+                        color: AppColors.deepPurple,
+                        fontWeight: FontWeight.w700,
+                      ),
                 ),
 
-                const SizedBox(
-                  height:
-                      AppSizes.spaceXS,
-                ),
+                const SizedBox(height: AppSizes.spaceXS),
 
                 Text(
                   'Reveal one unfinished path from '
                   '${_level.name}. Using a hint will '
                   'reduce your final score.',
-                  textAlign:
-                      TextAlign.center,
-                  style:
-                      Theme.of(
-                    bottomSheetContext,
-                  )
-                          .textTheme
-                          .bodyMedium
-                          ?.copyWith(
-                            color:
-                                AppColors
-                                    .textSecondary,
-                          ),
+                  textAlign: TextAlign.center,
+                  style: Theme.of(bottomSheetContext).textTheme.bodyMedium
+                      ?.copyWith(color: AppColors.textSecondary),
                 ),
 
-                const SizedBox(
-                  height:
-                      AppSizes.spaceSM,
-                ),
+                const SizedBox(height: AppSizes.spaceSM),
 
                 Text(
                   'Rewarded ads will be connected to '
                   'this action later.',
-                  textAlign:
-                      TextAlign.center,
-                  style:
-                      Theme.of(
-                    bottomSheetContext,
-                  )
-                          .textTheme
-                          .bodySmall
-                          ?.copyWith(
-                            color:
-                                AppColors
-                                    .textSecondary,
-                          ),
+                  textAlign: TextAlign.center,
+                  style: Theme.of(bottomSheetContext).textTheme.bodySmall
+                      ?.copyWith(color: AppColors.textSecondary),
                 ),
 
-                const SizedBox(
-                  height:
-                      AppSizes.spaceLG,
-                ),
+                const SizedBox(height: AppSizes.spaceLG),
 
                 GameButton(
-                  label:
-                      'SHOW HINT',
-                  icon:
-                      Icons.visibility_rounded,
-                  style:
-                      GameButtonStyle.secondary,
-                  onPressed:
-                      () {
-                    Navigator.of(
-                      bottomSheetContext,
-                    ).pop();
+                  label: 'SHOW HINT',
+                  icon: Icons.visibility_rounded,
+                  style: GameButtonStyle.secondary,
+                  onPressed: () {
+                    Navigator.of(bottomSheetContext).pop();
 
                     _revealHint();
                   },
@@ -575,50 +418,47 @@ class _GameplayScreenState
 
   void _revealHint() {
     if (_completionHandled ||
+        _drawingComplete ||
         !_levelController.canUseHint) {
       return;
     }
 
-    final revealed =
-        _game.revealNextHint();
+    final revealed = _game.revealNextHint();
 
     if (!revealed) {
       return;
     }
 
-    final token =
-        ++_hintToken;
+    final token = ++_hintToken;
 
     if (mounted) {
       setState(() {});
     }
 
     /// Keep the hint visible briefly.
-    Future<void>.delayed(
-      const Duration(
-        seconds: 3,
-      ),
-      () {
-        if (!mounted ||
-            token !=
-                _hintToken) {
-          return;
-        }
+    Future<void>.delayed(const Duration(seconds: 3), () {
+      if (!mounted || token != _hintToken) {
+        return;
+      }
 
-        _game.clearHint();
+      _game.clearHint();
 
-        setState(() {});
-      },
-    );
+      setState(() {});
+    });
+  }
+
+  void _selectColor(int colorValue) {
+    if (_completionHandled || !_isColoringPhase) {
+      return;
+    }
+
+    _coloringController.selectColor(colorValue);
   }
 
   @override
-  Widget build(
-    BuildContext context,
-  ) {
+  Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor:
-          AppColors.background,
+      backgroundColor: AppColors.background,
       body: SafeArea(
         child: Column(
           children: [
@@ -626,29 +466,19 @@ class _GameplayScreenState
 
             _buildProgress(),
 
-            const SizedBox(
-              height:
-                  AppSizes.spaceSM,
-            ),
+            const SizedBox(height: AppSizes.spaceSM),
 
             _buildReferenceCard(),
 
-            const SizedBox(
-              height:
-                  AppSizes.spaceSM,
-            ),
+            const SizedBox(height: AppSizes.spaceSM),
 
-            _buildDrawingStatus(),
+            _buildGameplayStatus(),
 
-            const SizedBox(
-              height:
-                  AppSizes.spaceXS,
-            ),
+            const SizedBox(height: AppSizes.spaceXS),
 
-            Expanded(
-              child:
-                  _buildBoardSection(),
-            ),
+            Expanded(child: _buildBoardSection()),
+
+            if (_isColoringPhase) _buildColorPalette(),
 
             _buildBottomControls(),
           ],
@@ -659,8 +489,7 @@ class _GameplayScreenState
 
   Widget _buildTopBar() {
     return Padding(
-      padding:
-          const EdgeInsets.fromLTRB(
+      padding: const EdgeInsets.fromLTRB(
         AppSizes.spaceMD,
         AppSizes.spaceXS,
         AppSizes.spaceMD,
@@ -668,189 +497,167 @@ class _GameplayScreenState
       ),
       child: Row(
         children: [
-          _CircleButton(
-            icon:
-                Icons.arrow_back_rounded,
-            onTap:
-                _goBack,
-          ),
+          _CircleButton(icon: Icons.arrow_back_rounded, onTap: _goBack),
 
-          const SizedBox(
-            width:
-                AppSizes.spaceMD,
-          ),
+          const SizedBox(width: AppSizes.spaceMD),
 
           Expanded(
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   'Level ${_level.id}',
-                  style:
-                      Theme.of(context)
-                          .textTheme
-                          .titleLarge
-                          ?.copyWith(
-                            color:
-                                AppColors
-                                    .deepPurple,
-                            fontWeight:
-                                FontWeight
-                                    .w800,
-                          ),
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: AppColors.deepPurple,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 Text(
                   '${_level.difficultyLabel} • ${_level.name}',
                   maxLines: 1,
-                  overflow:
-                      TextOverflow.ellipsis,
-                  style:
-                      Theme.of(context)
-                          .textTheme
-                          .bodySmall
-                          ?.copyWith(
-                            color:
-                                AppColors
-                                    .textSecondary,
-                          ),
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ],
             ),
           ),
 
-          _CircleButton(
-            icon:
-                Icons.lightbulb_rounded,
-            color:
-                AppColors.gold,
-            onTap:
-                _showHint,
-          ),
+          if (!_drawingComplete)
+            _CircleButton(
+              icon: Icons.lightbulb_rounded,
+              color: AppColors.gold,
+              onTap: _showHint,
+            )
+          else if (_isColoringPhase)
+            _CircleButton(
+              icon: Icons.palette_rounded,
+              color: AppColors.magenta,
+              onTap: () {},
+            )
+          else
+            _CircleButton(
+              icon: Icons.check_rounded,
+              color: AppColors.teal,
+              onTap: () {},
+            ),
         ],
       ),
     );
   }
 
+  double get _overallProgress {
+    final totalPaths = _levelController.totalPathCount;
+
+    final completedPaths = _levelController.completedPathCount;
+
+    final totalFillRegions = _level.requiredFillRegionCount;
+
+    final completedFillRegions = _coloringController.requiredCorrectRegionCount;
+
+    final totalTasks = totalPaths + totalFillRegions;
+
+    if (totalTasks <= 0) {
+      return 1.0;
+    }
+
+    return ((completedPaths + completedFillRegions) / totalTasks).clamp(
+      0.0,
+      1.0,
+    );
+  }
+
   Widget _buildProgress() {
-    final progress =
-        _levelController.progress;
+    final progress = _overallProgress;
 
     return Padding(
-      padding:
-          const EdgeInsets.symmetric(
-        horizontal:
-            AppSizes.spaceLG,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: AppSizes.spaceLG),
       child: Column(
         children: [
           Row(
             children: [
               Expanded(
-                child:
-                    ClipRRect(
-                  borderRadius:
-                      BorderRadius.circular(
-                    20,
-                  ),
-                  child:
-                      LinearProgressIndicator(
-                    value:
-                        progress,
-                    minHeight:
-                        AppSizes
-                            .progressBarHeight,
-                    backgroundColor:
-                        AppColors.divider,
-                    valueColor:
-                        const AlwaysStoppedAnimation<
-                            Color>(
-                      AppColors.teal,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(20),
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: AppSizes.progressBarHeight,
+                    backgroundColor: AppColors.divider,
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      _isColoringPhase ? AppColors.magenta : AppColors.teal,
                     ),
                   ),
                 ),
               ),
 
-              const SizedBox(
-                width:
-                    AppSizes.spaceSM,
-              ),
+              const SizedBox(width: AppSizes.spaceSM),
 
-              Text(
-                '${_levelController.completedPathCount}'
-                '/${_levelController.totalPathCount}',
-                style:
-                    Theme.of(context)
-                        .textTheme
-                        .labelMedium
-                        ?.copyWith(
-                          color:
-                              AppColors
-                                  .primary,
-                          fontWeight:
-                              FontWeight
-                                  .w700,
-                        ),
-              ),
+              if (_isColoringPhase)
+                Text(
+                  '${_coloringController.requiredCorrectRegionCount}'
+                  '/${_level.requiredFillRegionCount}',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: AppColors.magenta,
+                    fontWeight: FontWeight.w700,
+                  ),
+                )
+              else
+                Text(
+                  '${_levelController.completedPathCount}'
+                  '/${_levelController.totalPathCount}',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
             ],
           ),
 
-          const SizedBox(
-            height: 5,
-          ),
+          const SizedBox(height: 5),
 
           Wrap(
-            alignment:
-                WrapAlignment.end,
-            crossAxisAlignment:
-                WrapCrossAlignment.center,
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 10,
             runSpacing: 2,
             children: [
               _StatusMetric(
-                icon:
-                    Icons.star_rounded,
-                iconColor:
-                    AppColors.gold,
-                text:
-                    '${_levelController.estimatedStars}/3',
+                icon: Icons.star_rounded,
+                iconColor: AppColors.gold,
+                text: '${_levelController.estimatedStars}/3',
               ),
 
               _StatusMetric(
-                icon:
-                    Icons
-                        .speed_rounded,
-                iconColor:
-                    AppColors.primary,
-                text:
-                    'Score ${_levelController.estimatedScore}',
+                icon: Icons.speed_rounded,
+                iconColor: AppColors.primary,
+                text: 'Score ${_levelController.estimatedScore}',
               ),
 
-              if (_levelController
-                      .mistakes >
-                  0)
+              if (_levelController.mistakes > 0)
                 _StatusMetric(
-                  icon:
-                      Icons
-                          .close_rounded,
-                  iconColor:
-                      AppColors.coral,
+                  icon: Icons.close_rounded,
+                  iconColor: AppColors.coral,
                   text:
                       '${_levelController.mistakes} '
                       '${_levelController.mistakes == 1 ? 'mistake' : 'mistakes'}',
-                  textColor:
-                      AppColors.coral,
+                  textColor: AppColors.coral,
                 ),
 
-              if (_levelController
-                      .hintsUsed >
-                  0)
+              if (_coloringController.mistakeCount > 0)
                 _StatusMetric(
-                  icon:
-                      Icons
-                          .lightbulb_rounded,
-                  iconColor:
-                      AppColors.gold,
+                  icon: Icons.palette_outlined,
+                  iconColor: AppColors.coral,
+                  text:
+                      '${_coloringController.mistakeCount} '
+                      '${_coloringController.mistakeCount == 1 ? 'color mistake' : 'color mistakes'}',
+                  textColor: AppColors.coral,
+                ),
+
+              if (_levelController.hintsUsed > 0)
+                _StatusMetric(
+                  icon: Icons.lightbulb_rounded,
+                  iconColor: AppColors.gold,
                   text:
                       '${_levelController.hintsUsed} '
                       '${_levelController.hintsUsed == 1 ? 'hint' : 'hints'}',
@@ -864,32 +671,36 @@ class _GameplayScreenState
 
   Widget _buildReferenceCard() {
     return Padding(
-      padding:
-          const EdgeInsets.symmetric(
-        horizontal:
-            AppSizes.spaceLG,
-      ),
-      child: ReferenceCard(
-        level:
-            _level,
-        referenceAsset:
-            widget.referenceAsset,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: AppSizes.spaceLG),
+      child: ReferenceCard(level: _level, referenceAsset: _referenceAsset),
     );
   }
 
-  String get _drawingStatusText {
-    final drawing =
-        _levelController
-            .drawingController;
+  String get _gameplayStatusText {
+    final drawing = _levelController.drawingController;
 
-    if (drawing.isLevelComplete) {
+    if (_isFullyComplete) {
       return 'Rangoli complete!';
     }
 
+    if (_isColoringPhase) {
+      final remaining = _coloringController.remainingRequiredRegionCount;
+
+      final selectedColor = _coloringController.selectedColorValue;
+
+      if (selectedColor == null) {
+        return 'Choose a color to begin filling the Rangoli.';
+      }
+
+      if (remaining == 1) {
+        return 'Color the final region to complete the Rangoli.';
+      }
+
+      return 'Choose a color, then tap a region to fill it.';
+    }
+
     if (drawing.isDrawing) {
-      final count =
-          drawing.currentDotIds.length;
+      final count = drawing.currentDotIds.length;
 
       if (count <= 1) {
         return 'Follow the reference and continue the pattern';
@@ -898,23 +709,21 @@ class _GameplayScreenState
       return '$count dots connected';
     }
 
-    final result =
-        drawing.lastValidationResult;
+    final result = drawing.lastValidationResult;
 
-    if (result?.geometryChecked ==
-            true &&
-        result?.geometryValid ==
-            false) {
+    if (result?.geometryChecked == true && result?.geometryValid == false) {
       return 'Stay closer to the Rangoli line.';
     }
 
-    switch (
-        drawing.lastValidationStatus) {
+    switch (drawing.lastValidationStatus) {
       case PathValidationStatus.valid:
+        if (_drawingComplete && _hasColoring) {
+          return 'Drawing complete. Now add the Rangoli colors.';
+        }
+
         return 'Beautiful! Path completed.';
 
-      case PathValidationStatus
-            .alreadyCompleted:
+      case PathValidationStatus.alreadyCompleted:
         return 'That path is already complete.';
 
       case PathValidationStatus.incomplete:
@@ -928,61 +737,44 @@ class _GameplayScreenState
     }
   }
 
-  Color get _drawingStatusColor {
-    final drawing =
-        _levelController
-            .drawingController;
+  Color get _gameplayStatusColor {
+    final drawing = _levelController.drawingController;
 
-    if (drawing.isLevelComplete ||
-        drawing.lastValidationStatus ==
-            PathValidationStatus.valid) {
+    if (_isFullyComplete) {
       return AppColors.teal;
     }
 
-    if (drawing.lastValidationStatus ==
-            PathValidationStatus.invalid ||
-        drawing.lastValidationStatus ==
-            PathValidationStatus
-                .alreadyCompleted) {
+    if (_isColoringPhase) {
+      return AppColors.magenta;
+    }
+
+    if (drawing.lastValidationStatus == PathValidationStatus.valid) {
+      return AppColors.teal;
+    }
+
+    if (drawing.lastValidationStatus == PathValidationStatus.invalid ||
+        drawing.lastValidationStatus == PathValidationStatus.alreadyCompleted) {
       return AppColors.coral;
     }
 
     return AppColors.textSecondary;
   }
 
-  Widget _buildDrawingStatus() {
+  Widget _buildGameplayStatus() {
     return Padding(
-      padding:
-          const EdgeInsets.symmetric(
-        horizontal:
-            AppSizes.spaceLG,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: AppSizes.spaceLG),
       child: AnimatedSwitcher(
-        duration:
-            const Duration(
-          milliseconds: 180,
-        ),
+        duration: const Duration(milliseconds: 180),
         child: Text(
-          _drawingStatusText,
-          key:
-              ValueKey<String>(
-            _drawingStatusText,
-          ),
-          textAlign:
-              TextAlign.center,
+          _gameplayStatusText,
+          key: ValueKey<String>(_gameplayStatusText),
+          textAlign: TextAlign.center,
           maxLines: 1,
-          overflow:
-              TextOverflow.ellipsis,
-          style:
-              Theme.of(context)
-                  .textTheme
-                  .labelSmall
-                  ?.copyWith(
-                    color:
-                        _drawingStatusColor,
-                    fontWeight:
-                        FontWeight.w600,
-                  ),
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: _gameplayStatusColor,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
     );
@@ -990,27 +782,15 @@ class _GameplayScreenState
 
   Widget _buildBoardSection() {
     return LayoutBuilder(
-      builder: (
-        context,
-        constraints,
-      ) {
-        final availableWidth =
-            constraints.maxWidth -
-                (AppSizes.spaceLG *
-                    2);
+      builder: (context, constraints) {
+        final availableWidth = constraints.maxWidth - (AppSizes.spaceLG * 2);
 
-        final availableHeight =
-            constraints.maxHeight -
-                AppSizes.spaceMD;
+        final availableHeight = constraints.maxHeight - AppSizes.spaceMD;
 
-        final boardSize =
-            math.max(
+        final boardSize = math.max(
           0.0,
           math.min(
-            math.min(
-              availableWidth,
-              availableHeight,
-            ),
+            math.min(availableWidth, availableHeight),
             AppSizes.maxBoardWidth,
           ),
         );
@@ -1021,25 +801,13 @@ class _GameplayScreenState
 
         return Center(
           child: SizedBox(
-            width:
-                boardSize,
-            height:
-                boardSize,
-            child:
-                ClipRRect(
-              borderRadius:
-                  BorderRadius.circular(
-                AppSizes.radiusXL,
-              ),
-              child:
-                  GameWidget<
-                      RangoliGame>(
-                key:
-                    ValueKey<int>(
-                  _level.id,
-                ),
-                game:
-                    _game,
+            width: boardSize,
+            height: boardSize,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppSizes.radiusXL),
+              child: GameWidget<RangoliGame>(
+                key: ValueKey<int>(_level.id),
+                game: _game,
               ),
             ),
           ),
@@ -1048,10 +816,147 @@ class _GameplayScreenState
     );
   }
 
+  Widget _buildColorPalette() {
+    final colors = _coloringController.availableColorValues;
+
+    if (colors.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(
+        AppSizes.spaceLG,
+        AppSizes.spaceXS,
+        AppSizes.spaceLG,
+        AppSizes.spaceXS,
+      ),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSizes.spaceMD,
+        vertical: AppSizes.spaceSM,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppSizes.radiusLG),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.10)),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.deepPurple.withValues(alpha: 0.08),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: AppColors.magenta.withValues(alpha: 0.10),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.palette_rounded,
+              color: AppColors.magenta,
+              size: 20,
+            ),
+          ),
+
+          const SizedBox(width: AppSizes.spaceSM),
+
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final colorValue in colors) ...[
+                    _ColorSwatchButton(
+                      color: Color(colorValue),
+                      selected:
+                          _coloringController.selectedColorValue == colorValue,
+                      onTap: () => _selectColor(colorValue),
+                    ),
+                    const SizedBox(width: 9),
+                  ],
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(width: AppSizes.spaceXS),
+
+          Text(
+            '${_coloringController.remainingRequiredRegionCount} left',
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: AppColors.textSecondary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildBottomControls() {
+    if (_isColoringPhase) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSizes.spaceLG,
+          AppSizes.spaceSM,
+          AppSizes.spaceLG,
+          AppSizes.spaceLG,
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: GameButton(
+                label: 'RESTART',
+                icon: Icons.refresh_rounded,
+                style: GameButtonStyle.outline,
+                isEnabled: !_completionHandled,
+                onPressed: _restartLevel,
+                height: 50,
+              ),
+            ),
+
+            const SizedBox(width: AppSizes.spaceSM),
+
+            Expanded(
+              child: Container(
+                height: 50,
+                decoration: BoxDecoration(
+                  color: AppColors.magenta.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(AppSizes.radiusLG),
+                ),
+                alignment: Alignment.center,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(
+                      Icons.touch_app_rounded,
+                      size: 20,
+                      color: AppColors.magenta,
+                    ),
+                    const SizedBox(width: 7),
+                    Text(
+                      'TAP TO FILL',
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: AppColors.magenta,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Padding(
-      padding:
-          const EdgeInsets.fromLTRB(
+      padding: const EdgeInsets.fromLTRB(
         AppSizes.spaceLG,
         AppSizes.spaceSM,
         AppSizes.spaceLG,
@@ -1060,47 +965,30 @@ class _GameplayScreenState
       child: Row(
         children: [
           Expanded(
-            child:
-                GameButton(
-              label:
-                  'RESTART',
-              icon:
-                  Icons.refresh_rounded,
-              style:
-                  GameButtonStyle.outline,
-              isEnabled:
-                  !_completionHandled,
-              onPressed:
-                  _restartLevel,
+            child: GameButton(
+              label: 'RESTART',
+              icon: Icons.refresh_rounded,
+              style: GameButtonStyle.outline,
+              isEnabled: !_completionHandled,
+              onPressed: _restartLevel,
               height: 50,
             ),
           ),
 
-          const SizedBox(
-            width:
-                AppSizes.spaceSM,
-          ),
+          const SizedBox(width: AppSizes.spaceSM),
 
           Expanded(
-            child:
-                GameButton(
-              label:
-                  _levelController
-                              .hintsUsed >
-                          0
-                      ? 'HINT (${_levelController.hintsUsed})'
-                      : 'HINT',
-              icon:
-                  Icons
-                      .lightbulb_rounded,
-              style:
-                  GameButtonStyle.secondary,
+            child: GameButton(
+              label: _levelController.hintsUsed > 0
+                  ? 'HINT (${_levelController.hintsUsed})'
+                  : 'HINT',
+              icon: Icons.lightbulb_rounded,
+              style: GameButtonStyle.secondary,
               isEnabled:
                   !_completionHandled &&
-                      _levelController
-                          .canUseHint,
-              onPressed:
-                  _showHint,
+                  !_drawingComplete &&
+                  _levelController.canUseHint,
+              onPressed: _showHint,
               height: 50,
             ),
           ),
@@ -1110,8 +998,69 @@ class _GameplayScreenState
   }
 }
 
-class _StatusMetric
-    extends StatelessWidget {
+class _ColorSwatchButton extends StatelessWidget {
+  const _ColorSwatchButton({
+    required this.color,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final Color color;
+
+  final bool selected;
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: selected ? 'Selected Rangoli color' : 'Select Rangoli color',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            width: selected ? 42 : 38,
+            height: selected ? 42 : 38,
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: AppColors.surface,
+              border: Border.all(
+                color: selected ? AppColors.deepPurple : AppColors.divider,
+                width: selected ? 3 : 1,
+              ),
+              boxShadow: selected
+                  ? [
+                      BoxShadow(
+                        color: color.withValues(alpha: 0.30),
+                        blurRadius: 8,
+                      ),
+                    ]
+                  : null,
+            ),
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              child: selected
+                  ? const Icon(
+                      Icons.check_rounded,
+                      color: Colors.white,
+                      size: 20,
+                    )
+                  : const SizedBox.expand(),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusMetric extends StatelessWidget {
   const _StatusMetric({
     required this.icon,
     required this.iconColor,
@@ -1128,51 +1077,31 @@ class _StatusMetric
   final Color? textColor;
 
   @override
-  Widget build(
-    BuildContext context,
-  ) {
+  Widget build(BuildContext context) {
     return Row(
-      mainAxisSize:
-          MainAxisSize.min,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(
-          icon,
-          size: 14,
-          color:
-              iconColor,
-        ),
+        Icon(icon, size: 14, color: iconColor),
 
-        const SizedBox(
-          width: 3,
-        ),
+        const SizedBox(width: 3),
 
         Text(
           text,
-          style:
-              Theme.of(context)
-                  .textTheme
-                  .labelSmall
-                  ?.copyWith(
-                    color:
-                        textColor ??
-                        AppColors
-                            .textSecondary,
-                    fontWeight:
-                        FontWeight.w600,
-                  ),
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: textColor ?? AppColors.textSecondary,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ],
     );
   }
 }
 
-class _CircleButton
-    extends StatelessWidget {
+class _CircleButton extends StatelessWidget {
   const _CircleButton({
     required this.icon,
     required this.onTap,
-    this.color =
-        AppColors.primary,
+    this.color = AppColors.primary,
   });
 
   final IconData icon;
@@ -1182,35 +1111,19 @@ class _CircleButton
   final Color color;
 
   @override
-  Widget build(
-    BuildContext context,
-  ) {
+  Widget build(BuildContext context) {
     return Material(
-      color:
-          AppColors.surface,
+      color: AppColors.surface,
       elevation: 2,
-      shadowColor:
-          AppColors.deepPurple
-              .withValues(
-        alpha: 0.15,
-      ),
-      shape:
-          const CircleBorder(),
+      shadowColor: AppColors.deepPurple.withValues(alpha: 0.15),
+      shape: const CircleBorder(),
       child: InkWell(
-        onTap:
-            onTap,
-        customBorder:
-            const CircleBorder(),
+        onTap: onTap,
+        customBorder: const CircleBorder(),
         child: SizedBox(
-          width:
-              AppSizes.iconButtonSize,
-          height:
-              AppSizes.iconButtonSize,
-          child: Icon(
-            icon,
-            color:
-                color,
-          ),
+          width: AppSizes.iconButtonSize,
+          height: AppSizes.iconButtonSize,
+          child: Icon(icon, color: color),
         ),
       ),
     );

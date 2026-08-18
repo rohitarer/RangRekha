@@ -275,3 +275,12 @@ Used mainly for splash screen and marketing.
 
 Small/Favicon Version
 Ultra-simple symbol with fewer dots/details for tiny sizes.
+
+
+rangoli_fill_region.dart — canonical fill-region geometry
+update rangoli_level.dart — add material style, palette, fill regions
+coloring_controller.dart — selected color, filled regions, correctness
+rangoli_fill_component.dart — Flame rendering + tap detection
+update rangoli_board.dart — drawing phase → coloring phase
+update gameplay_screen.dart — color palette UI
+completion logic — level completes after required coloring
