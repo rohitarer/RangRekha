@@ -1,0 +1,87 @@
+name: rangoli
+
+description: "RangRekha: Rangoli Puzzle - a relaxing Indian rangoli drawing puzzle game."
+
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.11.5
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  cupertino_icons: ^1.0.8
+
+  # 2D game engine for Rangoli board, drawing, particles and effects
+  flame: ^1.38.0
+
+  # Music and sound effects integrated with Flame
+  flame_audio: ^2.12.2
+
+  # Local storage for progress, stars, coins and settings
+  shared_preferences: ^2.5.5
+
+  # Poppins + Playfair Display typography
+  google_fonts: ^8.2.1
+
+  # App-wide state management for progress and settings
+  provider: ^6.1.5+1
+
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  flutter_lints: ^6.0.0
+
+  # Generates launcher, adaptive and themed Android icons
+  flutter_launcher_icons: ^0.14.4
+
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    # Branding
+    - assets/images/branding/
+
+    # Backgrounds
+    - assets/images/backgrounds/
+
+    # UI graphics
+    - assets/images/ui/
+
+    # Rangoli level assets
+    - assets/images/rangoli/references/
+    - assets/images/rangoli/thumbnails/
+
+    # Audio
+    - assets/audio/music/
+    - assets/audio/sfx/
+
+    # Animations
+    - assets/animations/
+
+
+# ---------------------------------------------------------
+# RangRekha Launcher Icon Configuration
+# ---------------------------------------------------------
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+
+  # Standard Android launcher icon
+  image_path: "assets/images/branding/rr_app_icon.png"
+
+  # Android adaptive icon
+  adaptive_icon_background: "#32106D"
+  adaptive_icon_foreground: "assets/images/branding/rr_adaptive_android_icon.png"
+
+  # Android 13+ themed / monochrome icon
+  adaptive_icon_monochrome: "assets/images/branding/rr_monochrom_icon.png"
+
+  min_sdk_android: 24
