@@ -1,5 +1,6 @@
 import '../../models/rangoli_fill_region.dart';
 import '../../models/rangoli_level.dart';
+import '../rangoli_designs/level_001_threshold_diamond.dart';
 import 'level_data_helpers.dart';
 
 // -----------------------------------------------------------------------------
@@ -41,53 +42,7 @@ final List<RangoliLevel> levels001To020 = [
   // ---------------------------------------------------------------------------
   // LEVEL 1 — THRESHOLD DIAMOND
   // ---------------------------------------------------------------------------
-  RangoliLevel(
-    id: 1,
-    name: 'Threshold Diamond',
-    region: 'Pan-India',
-    style: 'Threshold Rangoli-Inspired',
-    difficulty: RangoliDifficulty.beginner,
-    gridRows: 3,
-    gridColumns: 3,
-
-    /// A1 gameplay anchor.
-    ///
-    /// This is a tutorial/gameplay adaptation, not a claim that
-    /// traditional Rangoli requires a prescribed start point.
-    dots: LevelDataHelpers.gridDots(
-      rows: 3,
-      columns: 3,
-      anchorDotIds: const {2},
-    ),
-
-    /// Logical grid:
-    ///
-    /// 1   2   3
-    /// 4   5   6
-    /// 7   8   9
-    ///
-    /// Main closed topology:
-    ///
-    /// 2 → 6 → 8 → 4 → close
-    paths: LevelDataHelpers.pathsFromSequences(
-      [
-        [2, 6, 8, 4],
-      ],
-      closedPaths: const {1},
-    ),
-
-    /// Predominantly white rice-flour threshold geometry.
-    ///
-    /// No mandatory colored region is used here because the researched
-    /// production design is intentionally a simple white threshold motif.
-    materialStyle: RangoliMaterialStyle.riceFlour,
-
-    /// Python-generated transparent production reference.
-    referenceAsset:
-        'assets/images/rangoli/references/level_001_threshold_diamond.png',
-
-    rewardCoins: 10,
-  ),
+  level001ThresholdDiamond,
 
   // ---------------------------------------------------------------------------
   // LEVEL 2 — FOUR-DIRECTION CROSS
@@ -204,7 +159,11 @@ final List<RangoliLevel> levels001To020 = [
       ),
     ],
 
-    allowedColorValues: const [_turmeric, _vermilion, _magenta],
+    allowedColorValues: const [
+      _turmeric,
+      _vermilion,
+      _magenta,
+    ],
 
     rewardCoins: 10,
   ),
@@ -221,7 +180,10 @@ final List<RangoliLevel> levels001To020 = [
     gridRows: 3,
     gridColumns: 3,
 
-    dots: LevelDataHelpers.gridDots(rows: 3, columns: 3),
+    dots: LevelDataHelpers.gridDots(
+      rows: 3,
+      columns: 3,
+    ),
 
     /// Four paired open grain/leaf-like strokes.
     paths: LevelDataHelpers.pathsFromSequences([
@@ -248,7 +210,10 @@ final List<RangoliLevel> levels001To020 = [
     gridRows: 4,
     gridColumns: 4,
 
-    dots: LevelDataHelpers.gridDots(rows: 4, columns: 4),
+    dots: LevelDataHelpers.gridDots(
+      rows: 4,
+      columns: 4,
+    ),
 
     /// Four closed petals surrounding the center.
     paths: LevelDataHelpers.pathsFromSequences(
@@ -278,7 +243,10 @@ final List<RangoliLevel> levels001To020 = [
     gridRows: 4,
     gridColumns: 4,
 
-    dots: LevelDataHelpers.gridDots(rows: 4, columns: 4),
+    dots: LevelDataHelpers.gridDots(
+      rows: 4,
+      columns: 4,
+    ),
 
     /// Abstract inward-moving paired marks.
     ///
@@ -311,11 +279,17 @@ final List<RangoliLevel> levels001To020 = [
     gridRows: 4,
     gridColumns: 4,
 
-    dots: LevelDataHelpers.gridDots(rows: 4, columns: 4),
+    dots: LevelDataHelpers.gridDots(
+      rows: 4,
+      columns: 4,
+    ),
 
     paths: LevelDataHelpers.pathsFromSequences(
       [
-        LevelDataHelpers.perimeterPath(rows: 4, columns: 4),
+        LevelDataHelpers.perimeterPath(
+          rows: 4,
+          columns: 4,
+        ),
         [6, 7, 11, 10],
       ],
       closedPaths: const {1, 2},
@@ -338,7 +312,10 @@ final List<RangoliLevel> levels001To020 = [
     gridRows: 4,
     gridColumns: 4,
 
-    dots: LevelDataHelpers.gridDots(rows: 4, columns: 4),
+    dots: LevelDataHelpers.gridDots(
+      rows: 4,
+      columns: 4,
+    ),
 
     /// Symmetric outer solar form + central square + four rays.
     paths: LevelDataHelpers.pathsFromSequences(
@@ -370,7 +347,11 @@ final List<RangoliLevel> levels001To020 = [
       ),
     ],
 
-    allowedColorValues: const [_turmeric, _vermilion, _magenta],
+    allowedColorValues: const [
+      _turmeric,
+      _vermilion,
+      _magenta,
+    ],
 
     rewardCoins: 10,
   ),
@@ -387,15 +368,25 @@ final List<RangoliLevel> levels001To020 = [
     gridRows: 4,
     gridColumns: 4,
 
-    dots: LevelDataHelpers.gridDots(rows: 4, columns: 4),
+    dots: LevelDataHelpers.gridDots(
+      rows: 4,
+      columns: 4,
+    ),
 
     /// Outer frame + inner frame + diagonal structure.
     paths: LevelDataHelpers.pathsFromSequences(
       [
-        LevelDataHelpers.perimeterPath(rows: 4, columns: 4),
+        LevelDataHelpers.perimeterPath(
+          rows: 4,
+          columns: 4,
+        ),
         [6, 7, 11, 10],
-        LevelDataHelpers.mainDiagonal(gridSize: 4),
-        LevelDataHelpers.reverseDiagonal(gridSize: 4),
+        LevelDataHelpers.mainDiagonal(
+          gridSize: 4,
+        ),
+        LevelDataHelpers.reverseDiagonal(
+          gridSize: 4,
+        ),
       ],
       closedPaths: const {1, 2},
     ),
@@ -413,7 +404,12 @@ final List<RangoliLevel> levels001To020 = [
       ),
     ],
 
-    allowedColorValues: const [_magenta, _gold, _teal, _turmeric],
+    allowedColorValues: const [
+      _magenta,
+      _gold,
+      _teal,
+      _turmeric,
+    ],
 
     rewardCoins: 12,
   ),
@@ -434,7 +430,10 @@ final List<RangoliLevel> levels001To020 = [
     gridRows: 4,
     gridColumns: 4,
 
-    dots: LevelDataHelpers.gridDots(rows: 4, columns: 4),
+    dots: LevelDataHelpers.gridDots(
+      rows: 4,
+      columns: 4,
+    ),
 
     /// Straight-packed dot exercise before curved sikku construction.
     paths: LevelDataHelpers.pathsFromSequences([
@@ -493,7 +492,10 @@ final List<RangoliLevel> levels001To020 = [
     gridRows: 4,
     gridColumns: 4,
 
-    dots: LevelDataHelpers.gridDots(rows: 4, columns: 4),
+    dots: LevelDataHelpers.gridDots(
+      rows: 4,
+      columns: 4,
+    ),
 
     /// Two crossing closed circuits.
     ///
@@ -524,7 +526,10 @@ final List<RangoliLevel> levels001To020 = [
     gridRows: 4,
     gridColumns: 4,
 
-    dots: LevelDataHelpers.gridDots(rows: 4, columns: 4),
+    dots: LevelDataHelpers.gridDots(
+      rows: 4,
+      columns: 4,
+    ),
 
     paths: LevelDataHelpers.pathsFromSequences(
       [
@@ -551,26 +556,20 @@ final List<RangoliLevel> levels001To020 = [
     gridRows: 4,
     gridColumns: 4,
 
-    dots: LevelDataHelpers.gridDots(rows: 4, columns: 4),
+    dots: LevelDataHelpers.gridDots(
+      rows: 4,
+      columns: 4,
+    ),
 
     paths: LevelDataHelpers.pathsFromSequences(
       [
-        /// Solar perimeter.
         [2, 3, 8, 12, 15, 14, 9, 5],
-
-        /// Vertical solar axis.
         [2, 6, 11, 15],
-
-        /// Horizontal solar axis.
         [5, 6, 7, 8],
       ],
       closedPaths: const {1},
     ),
 
-    /// Primarily rice-flour linework.
-    ///
-    /// Restrained color accents can be introduced later by the production
-    /// renderer without requiring a full colored-powder gameplay phase.
     materialStyle: RangoliMaterialStyle.riceFlour,
 
     rewardCoins: 12,
@@ -588,14 +587,20 @@ final List<RangoliLevel> levels001To020 = [
     gridRows: 5,
     gridColumns: 5,
 
-    dots: LevelDataHelpers.gridDots(rows: 5, columns: 5),
+    dots: LevelDataHelpers.gridDots(
+      rows: 5,
+      columns: 5,
+    ),
 
     /// Two open sugarcane/stalk structures and central closed motif.
     paths: LevelDataHelpers.pathsFromSequences(
       [
         [1, 6, 11, 16, 21],
         [5, 10, 15, 20, 25],
-        LevelDataHelpers.diamondPath(rows: 5, columns: 5),
+        LevelDataHelpers.diamondPath(
+          rows: 5,
+          columns: 5,
+        ),
       ],
       closedPaths: const {3},
     ),
@@ -617,7 +622,10 @@ final List<RangoliLevel> levels001To020 = [
     gridRows: 5,
     gridColumns: 5,
 
-    dots: LevelDataHelpers.gridDots(rows: 5, columns: 5),
+    dots: LevelDataHelpers.gridDots(
+      rows: 5,
+      columns: 5,
+    ),
 
     /// Eight repeated game-adapted petals around center dot 13.
     paths: LevelDataHelpers.pathsFromSequences(
@@ -631,7 +639,16 @@ final List<RangoliLevel> levels001To020 = [
         [11, 7, 13],
         [7, 3, 13],
       ],
-      closedPaths: const {1, 2, 3, 4, 5, 6, 7, 8},
+      closedPaths: const {
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+      },
     ),
 
     materialStyle: RangoliMaterialStyle.riceFlour,
@@ -651,15 +668,11 @@ final List<RangoliLevel> levels001To020 = [
     gridRows: 5,
     gridColumns: 5,
 
-    dots: LevelDataHelpers.gridDots(rows: 5, columns: 5),
+    dots: LevelDataHelpers.gridDots(
+      rows: 5,
+      columns: 5,
+    ),
 
-    /// IMPORTANT:
-    ///
-    /// The name intentionally anticipates the production vector version.
-    /// These polygonal loops are temporary gameplay topology.
-    ///
-    /// Python will later provide curved control geometry while preserving
-    /// the closed-loop requirements.
     paths: LevelDataHelpers.pathsFromSequences(
       [
         [3, 9, 15, 19, 23, 17, 11, 7],
@@ -685,22 +698,25 @@ final List<RangoliLevel> levels001To020 = [
     gridRows: 5,
     gridColumns: 5,
 
-    dots: LevelDataHelpers.gridDots(rows: 5, columns: 5),
+    dots: LevelDataHelpers.gridDots(
+      rows: 5,
+      columns: 5,
+    ),
 
-    /// Layered star/sun axes.
     paths: LevelDataHelpers.pathsFromSequences(
       [
-        /// Outer diamond.
         [3, 15, 23, 11],
-
-        /// Inner rotated square.
         [7, 9, 19, 17],
-
-        /// Horizontal axis.
-        LevelDataHelpers.rowPath(row: 2, rows: 5, columns: 5),
-
-        /// Vertical axis.
-        LevelDataHelpers.columnPath(column: 2, rows: 5, columns: 5),
+        LevelDataHelpers.rowPath(
+          row: 2,
+          rows: 5,
+          columns: 5,
+        ),
+        LevelDataHelpers.columnPath(
+          column: 2,
+          rows: 5,
+          columns: 5,
+        ),
       ],
       closedPaths: const {1, 2},
     ),
@@ -728,11 +744,6 @@ final List<RangoliLevel> levels001To020 = [
       anchorDotIds: const {3},
     ),
 
-    /// Beginner capstone.
-    ///
-    /// Both loops are closed. Production Python geometry should turn this
-    /// into a visually convincing sikku-style orbit rather than a generic
-    /// geometric ring.
     paths: LevelDataHelpers.pathsFromSequences(
       [
         [3, 9, 15, 19, 23, 17, 11, 7],

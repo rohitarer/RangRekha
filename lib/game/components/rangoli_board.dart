@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flame/components.dart';
@@ -6,6 +7,7 @@ import 'package:flame/events.dart';
 import '../../core/constants/game_constants.dart';
 import '../../models/rangoli_fill_region.dart';
 import '../../models/rangoli_level.dart';
+import '../../models/rangoli_path.dart';
 import '../controllers/coloring_controller.dart';
 import '../controllers/drawing_controller.dart';
 import '../effects/celebration_effect.dart';
@@ -23,30 +25,8 @@ typedef RangoliStrokeFinishedCallback =
 
 typedef RangoliLevelCompletedCallback = void Function();
 
-/// Current gameplay phase shown by the board.
 enum RangoliBoardPhase { drawing, coloring, complete }
 
-/// Main playable Flame board for one Rangoli level.
-///
-/// Responsibilities:
-/// - render the Rangoli drawing surface
-/// - create and synchronize dot components
-/// - render the active finger stroke
-/// - render successfully completed strokes
-/// - render and hit-test colorable Rangoli regions
-/// - transition from drawing into coloring
-/// - translate Flame drag events into DrawingController calls
-/// - display difficulty-based automatic dot guidance
-/// - display snap powder effects
-/// - display path completion effects
-/// - display coloring feedback
-/// - display full-level celebration only after required coloring is complete
-///
-/// Game rules remain inside:
-/// - DrawingController
-/// - ColoringController
-/// - ValidationController
-/// - PathValidationSystem
 class RangoliBoard extends PositionComponent with DragCallbacks {
   RangoliBoard({
     required this.level,
@@ -94,30 +74,33 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
   final Map<int, StrokeComponent> _completedStrokeComponents =
       <int, StrokeComponent>{};
 
-  /// Explicit player-requested hint dots.
-  ///
-  /// These are intentionally separate from automatic
-  /// difficulty guidance. A rewarded hint should still work
-  /// even on Master levels.
   final Set<int> _hintDotIds = <int>{};
 
   StrokeComponent? _activeStrokeComponent;
+
+  SpriteComponent? _bottlePointer;
 
   int? _activePointerId;
 
   bool _completionNotified = false;
 
-  static const Color _boardColor = Color(0xFFFFF7E8);
-
-  static const Color _boardSurface = Color(0xFFFFFDFC);
+  bool _submissionCelebrationShown = false;
 
   static const Color _purple = Color(0xFF4A2B8C);
 
-  static const Color _magenta = Color(0xFFD94C8E);
-
   static const Color _gold = Color(0xFFF6B73C);
 
-  static const Color _guideColor = Color(0xFFE8DCCB);
+  static const Color _teal = Color(0xFF20C7C9);
+
+  static const Color _riceWhite = Color(0xFFF8F4EC);
+
+  static const String _bottleAsset = 'ui/rangoli_bottle.png';
+
+  static const double _bottleWidth = 38.0;
+
+  static const double _bottleHeight = 82.0;
+
+  static const double _bottleAngle = -2.60;
 
   Size get boardSize => Size(size.x, size.y);
 
@@ -160,6 +143,8 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
 
     await _createActiveStroke();
 
+    await _createBottlePointer();
+
     await _createDots();
 
     _syncFromController();
@@ -191,6 +176,8 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
     }
 
     _activePointerId = null;
+
+    _hideBottlePointer();
 
     if (_ownsColoringController) {
       _coloringController.dispose();
@@ -231,6 +218,7 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
       boardSize: boardSize,
       initialState: RangoliStrokeVisualState.active,
       strokeWidth: 5.0,
+      materialStyle: level.materialStyle,
     );
 
     stroke.priority = 30;
@@ -240,10 +228,90 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
     await add(stroke);
   }
 
+  Future<void> _createBottlePointer() async {
+    try {
+      final sprite = await Sprite.load(_bottleAsset);
+
+      final component = SpriteComponent(
+        sprite: sprite,
+        size: Vector2(_bottleWidth, _bottleHeight),
+        anchor: Anchor.bottomCenter,
+        angle: _bottleAngle,
+        priority: 90,
+      );
+
+      component.opacity = 0;
+
+      _bottlePointer = component;
+
+      await add(component);
+    } catch (_) {
+      _bottlePointer = null;
+    }
+  }
+
+  void _showBottlePointer(Vector2 touchPoint) {
+    final pointer = _bottlePointer;
+
+    if (pointer == null) {
+      return;
+    }
+
+    pointer
+      ..position.setValues(touchPoint.x, touchPoint.y)
+      ..tint(_bottleTintColor)
+      ..opacity = 0.96;
+  }
+
+  Offset _bottleTipForFinger(Vector2 fingerPoint) {
+    final tipOffsetX = _bottleHeight * math.sin(_bottleAngle);
+
+    final tipOffsetY = -_bottleHeight * math.cos(_bottleAngle);
+
+    return Offset(fingerPoint.x + tipOffsetX, fingerPoint.y + tipOffsetY);
+  }
+
+  bool _tryStartStrokeAtTip(Offset tipPoint) {
+    if (drawingController.isDrawing) {
+      return true;
+    }
+
+    final started = drawingController.startStroke(
+      touchPoint: tipPoint,
+      boardSize: boardSize,
+    );
+
+    if (started) {
+      final dotId = drawingController.lastSnappedDotId;
+
+      if (dotId != null) {
+        _handleDotSnapped(dotId);
+      }
+    }
+
+    _syncFromController();
+
+    return started;
+  }
+
+  void _hideBottlePointer() {
+    final pointer = _bottlePointer;
+
+    if (pointer == null) {
+      return;
+    }
+
+    pointer.opacity = 0;
+  }
+
   Future<void> _createDots() async {
     final components = <DotComponent>[];
 
     for (final dot in level.dots) {
+      if (!dot.isVisible) {
+        continue;
+      }
+
       final point = dot.toOffset(boardSize);
 
       final component = DotComponent(
@@ -275,7 +343,7 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
   void render(Canvas canvas) {
     _drawBoardBackground(canvas);
 
-    _drawSubtleGuides(canvas);
+    _drawStaticLinework(canvas);
 
     super.render(canvas);
   }
@@ -294,7 +362,7 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
     canvas.drawShadow(shadowPath, const Color(0x33000000), 8, false);
 
     final backgroundPaint = Paint()
-      ..color = _boardSurface
+      ..color = _boardSurfaceColor
       ..style = PaintingStyle.fill
       ..isAntiAlias = true;
 
@@ -308,7 +376,7 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
       );
 
       final innerPaint = Paint()
-        ..color = _boardColor
+        ..color = _boardMaterialColor
         ..style = PaintingStyle.fill
         ..isAntiAlias = true;
 
@@ -327,32 +395,59 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
     canvas.drawRRect(rRect, borderPaint);
   }
 
-  /// Very subtle structural board guides.
-  ///
-  /// These are not path hints. They only help players understand
-  /// the board grid and remain intentionally faint.
-  void _drawSubtleGuides(Canvas canvas) {
-    if (level.gridRows < 2 || level.gridColumns < 2) {
-      return;
+  void _drawStaticLinework(Canvas canvas) {
+    for (final path in level.paths.where((path) => path.isStaticLinework)) {
+      final points = _pointsForStaticPath(path);
+
+      if (points.length < 2) {
+        continue;
+      }
+
+      final paint = Paint()
+        ..color = _withOpacity(_staticLineworkColor, 0.96)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = (5.2 * path.strokeWidthMultiplier)
+            .clamp(2.5, 7.0)
+            .toDouble()
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..isAntiAlias = true;
+
+      final canvasPath = Path()..moveTo(points.first.dx, points.first.dy);
+
+      for (final point in points.skip(1)) {
+        canvasPath.lineTo(point.dx, point.dy);
+      }
+
+      if (path.isClosed) {
+        canvasPath.close();
+      }
+
+      canvas.drawPath(canvasPath, paint);
+    }
+  }
+
+  List<Offset> _pointsForStaticPath(RangoliPath path) {
+    if (path.hasVectorGeometry) {
+      return path
+          .sampleVectorGeometry(stepsPerSegment: 64)
+          .map((point) => point.toOffset(boardSize))
+          .toList(growable: false);
     }
 
-    final paint = Paint()
-      ..color = _withOpacity(_guideColor, 0.24)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.7
-      ..isAntiAlias = true;
+    final points = <Offset>[];
 
-    for (var column = 1; column < level.gridColumns; column++) {
-      final x = size.x * (column / level.gridColumns);
+    for (final dotId in path.dotIds) {
+      final dot = level.dotById(dotId);
 
-      canvas.drawLine(Offset(x, 0), Offset(x, size.y), paint);
+      if (dot == null) {
+        continue;
+      }
+
+      points.add(dot.toOffset(boardSize));
     }
 
-    for (var row = 1; row < level.gridRows; row++) {
-      final y = size.y * (row / level.gridRows);
-
-      canvas.drawLine(Offset(0, y), Offset(size.x, y), paint);
-    }
+    return points;
   }
 
   @override
@@ -365,42 +460,40 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
 
     final local = event.localPosition;
 
-    final started = drawingController.startStroke(
-      touchPoint: Offset(local.x, local.y),
-      boardSize: boardSize,
-    );
-
-    if (!started) {
-      return;
-    }
-
     _activePointerId = event.pointerId;
 
-    final dotId = drawingController.lastSnappedDotId;
+    _showBottlePointer(local);
 
-    if (dotId != null) {
-      _handleDotSnapped(dotId);
-    }
+    final tipPoint = _bottleTipForFinger(local);
+
+    _tryStartStrokeAtTip(tipPoint);
 
     event.handled = true;
-
-    _syncFromController();
   }
 
   @override
   void onDragUpdate(DragUpdateEvent event) {
-    if (_activePointerId != event.pointerId || !drawingController.isDrawing) {
+    if (_activePointerId != event.pointerId) {
+      return;
+    }
+
+    final local = event.localEndPosition;
+
+    _showBottlePointer(local);
+
+    final tipPoint = _bottleTipForFinger(local);
+
+    if (!drawingController.isDrawing) {
+      _tryStartStrokeAtTip(tipPoint);
+
+      event.handled = true;
+
       return;
     }
 
     final beforeDotId = drawingController.lastSnappedDotId;
 
-    final local = event.localEndPosition;
-
-    drawingController.updateStroke(
-      touchPoint: Offset(local.x, local.y),
-      boardSize: boardSize,
-    );
+    drawingController.updateStroke(touchPoint: tipPoint, boardSize: boardSize);
 
     final afterDotId = drawingController.lastSnappedDotId;
 
@@ -423,13 +516,15 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
 
     _activePointerId = null;
 
+    _hideBottlePointer();
+
+    event.handled = true;
+
     if (!drawingController.isDrawing) {
       return;
     }
 
     final result = drawingController.finishStroke(boardSize: boardSize);
-
-    event.handled = true;
 
     _syncFromController();
 
@@ -456,24 +551,23 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
 
     _activePointerId = null;
 
-    drawingController.cancelStroke();
+    _hideBottlePointer();
+
+    if (drawingController.isDrawing) {
+      drawingController.cancelStroke();
+    }
 
     event.handled = true;
 
     _syncFromController();
   }
 
-  /// Called whenever the player successfully reaches a dot.
-  ///
-  /// Visual effect stays inside the board.
-  /// Audio/haptics stay outside through [onDotSnapped].
   void _handleDotSnapped(int dotId) {
     _showPowderAtDot(dotId);
 
     onDotSnapped?.call(dotId);
   }
 
-  /// Small powder burst when snapping onto a valid dot.
   void _showPowderAtDot(int dotId) {
     final dot = level.dotById(dotId);
 
@@ -485,7 +579,7 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
 
     final effect = PowderEffect(
       position: Vector2(point.dx, point.dy),
-      color: _magenta,
+      color: _materialEffectColor,
       particleCount: 14,
       spreadRadius: _powderRadius(),
       duration: 0.52,
@@ -496,8 +590,6 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
     add(effect);
   }
 
-  /// Shows feedback around the center of a successfully
-  /// completed Rangoli path.
   void _showPathCompletionEffect(PathValidationResult result) {
     final pathId = result.matchedPathId;
 
@@ -515,7 +607,7 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
 
     final effect = CompletionEffect(
       position: Vector2(center.dx, center.dy),
-      color: _purple,
+      color: _pathCompletionEffectColor,
       duration: 0.72,
       maxRadius: _completionRadius(),
       sparkleCount: 10,
@@ -526,10 +618,6 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
     add(effect);
   }
 
-  /// Called after one color-region fill attempt.
-  ///
-  /// The controller already owns correctness and mistake state.
-  /// The board owns only visual feedback and overall completion.
   void _handleFillResult(RangoliFillRegion region, ColoringFillResult result) {
     if (result == ColoringFillResult.correct) {
       _showFillCompletionEffect(region);
@@ -542,8 +630,6 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
     _notifyOverallCompletionIfReady();
   }
 
-  /// Small completion pulse at the center of a correctly
-  /// colored region.
   void _showFillCompletionEffect(RangoliFillRegion region) {
     final points = region.outerBoundaryForSize(boardSize);
 
@@ -566,13 +652,6 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
     add(effect);
   }
 
-  /// Finishes the level only after:
-  ///
-  /// 1. all required drawing paths are complete, and
-  /// 2. all required color regions are correct.
-  ///
-  /// Legacy drawing-only levels still complete immediately
-  /// after their final valid path.
   void _notifyOverallCompletionIfReady() {
     if (_completionNotified || !_isOverallComplete) {
       return;
@@ -582,9 +661,23 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
 
     _syncFillInteractionState();
 
+    onLevelCompleted?.call();
+  }
+
+  bool showSubmissionCelebration() {
+    if (!_isOverallComplete) {
+      return false;
+    }
+
+    if (_submissionCelebrationShown) {
+      return true;
+    }
+
+    _submissionCelebrationShown = true;
+
     _showLevelCelebration();
 
-    onLevelCompleted?.call();
+    return true;
   }
 
   bool get _isOverallComplete {
@@ -599,8 +692,6 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
     return _coloringController.isComplete;
   }
 
-  /// Full-board celebration after the entire level
-  /// has been completed.
   void _showLevelCelebration() {
     final shortestSide = size.x < size.y ? size.x : size.y;
 
@@ -674,14 +765,6 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
     return Offset((minimumX + maximumX) / 2, (minimumY + maximumY) / 2);
   }
 
-  // ---------------------------------------------------------------------------
-  // Explicit hints
-  // ---------------------------------------------------------------------------
-
-  /// Shows a temporary explicit hint on selected board dots.
-  ///
-  /// Explicit hints ignore automatic difficulty restrictions.
-  /// Therefore rewarded hints still work on Hard and Master.
   void showHint(Iterable<int> dotIds) {
     _hintDotIds
       ..clear()
@@ -704,22 +787,26 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
     _syncDotStates();
   }
 
-  /// Cancels only the active finger stroke.
   void cancelCurrentStroke() {
     _activePointerId = null;
+
+    _hideBottlePointer();
 
     drawingController.cancelStroke();
 
     _syncFromController();
   }
 
-  /// Completely resets the board and current level attempt.
   void restartLevel() {
     _activePointerId = null;
+
+    _hideBottlePointer();
 
     _hintDotIds.clear();
 
     _completionNotified = false;
+
+    _submissionCelebrationShown = false;
 
     drawingController.restartLevel();
 
@@ -732,7 +819,6 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
     _syncColoringFromController();
   }
 
-  /// Removes any effects still running when Replay is pressed.
   void _removeTemporaryEffects() {
     final effects = children
         .where(
@@ -747,10 +833,6 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
       effect.removeFromParent();
     }
   }
-
-  // ---------------------------------------------------------------------------
-  // Controller synchronization
-  // ---------------------------------------------------------------------------
 
   void _syncFromController() {
     if (!isLoaded) {
@@ -818,7 +900,9 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
       return;
     }
 
-    active.setBoardSize(boardSize);
+    active
+      ..setBoardSize(boardSize)
+      ..setMaterialStyle(level.materialStyle);
 
     if (!drawingController.isDrawing) {
       active.clearPoints();
@@ -851,7 +935,8 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
         existing
           ..setBoardSize(boardSize)
           ..setPoints(stroke.points)
-          ..setClosed(stroke.isClosed);
+          ..setClosed(stroke.isClosed)
+          ..setMaterialStyle(level.materialStyle);
 
         continue;
       }
@@ -862,6 +947,7 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
         initialState: RangoliStrokeVisualState.completed,
         isClosed: stroke.isClosed,
         strokeWidth: 5.5,
+        materialStyle: level.materialStyle,
       );
 
       component.priority = 20;
@@ -872,47 +958,21 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // Difficulty-based automatic guidance
-  // ---------------------------------------------------------------------------
-
-  /// Returns the subset of controller-approved dots that should
-  /// actually be highlighted automatically for this difficulty.
-  ///
-  /// The DrawingController still owns what is legally drawable.
-  /// This method changes only what the player can SEE as guidance.
-  ///
-  /// Beginner:
-  /// - starting dots visible
-  /// - next dots visible while drawing
-  ///
-  /// Easy:
-  /// - starting dots visible
-  /// - next dots visible while drawing
-  ///
-  /// Medium:
-  /// - starting dots visible
-  /// - no next-dot assistance
-  ///
-  /// Hard:
-  /// - only minimal starting guidance
-  /// - no next-dot assistance
-  ///
-  /// Master:
-  /// - no automatic guidance
   Set<int> _automaticGuidanceDotIds(Iterable<int> allowedDotIds) {
     if (drawingController.isLevelComplete) {
       return <int>{};
     }
 
-    final allowed = allowedDotIds.toSet();
+    final allowed = allowedDotIds.where((dotId) {
+      final dot = level.dotById(dotId);
+
+      return dot?.isVisible == true;
+    }).toSet();
 
     if (allowed.isEmpty) {
       return <int>{};
     }
 
-    // While the finger is drawing, only Beginner and Easy
-    // automatically reveal legal next dots.
     if (drawingController.isDrawing) {
       if (!GameConstants.showAutomaticNextDotGuidance(level.id)) {
         return <int>{};
@@ -921,28 +981,29 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
       return allowed;
     }
 
-    // Before drawing starts, Master shows no automatic starts.
     if (!GameConstants.showAutomaticStartGuidance(level.id)) {
       return <int>{};
     }
 
-    // Hard uses only minimal starting guidance.
     if (gameplayGuidance == GameplayGuidance.minimal) {
       return _minimalStartGuidance(allowed);
     }
 
-    // Beginner, Easy and Medium may show the available
-    // starting positions.
     return allowed;
   }
 
-  /// Hard levels should give the player only a small nudge.
-  ///
-  /// Prefer explicitly marked anchor dots. If the level dataset
-  /// does not contain an allowed anchor, reveal only one legal
-  /// starting dot rather than lighting the entire board.
   Set<int> _minimalStartGuidance(Set<int> allowedDotIds) {
-    final anchorIds = allowedDotIds.where((dotId) {
+    final visibleAllowedIds = allowedDotIds.where((dotId) {
+      final dot = level.dotById(dotId);
+
+      return dot?.isVisible == true;
+    }).toSet();
+
+    if (visibleAllowedIds.isEmpty) {
+      return <int>{};
+    }
+
+    final anchorIds = visibleAllowedIds.where((dotId) {
       final dot = level.dotById(dotId);
 
       return dot?.isAnchor == true;
@@ -952,11 +1013,7 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
       return anchorIds;
     }
 
-    if (allowedDotIds.isEmpty) {
-      return <int>{};
-    }
-
-    final ordered = allowedDotIds.toList()..sort();
+    final ordered = visibleAllowedIds.toList()..sort();
 
     return <int>{ordered.first};
   }
@@ -983,29 +1040,24 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
 
       final component = entry.value;
 
-      // Active snapped dots always have highest priority.
       if (currentDotIds.contains(dotId)) {
         component.markSnapped();
 
         continue;
       }
 
-      // Explicit user-requested hints always show,
-      // including Hard and Master.
       if (_hintDotIds.contains(dotId)) {
         component.markHinted();
 
         continue;
       }
 
-      // Difficulty-controlled automatic guidance.
       if (automaticGuidanceDotIds.contains(dotId)) {
         component.markAvailable();
 
         continue;
       }
 
-      // Previously completed path dots remain visibly complete.
       if (completedDotIds.contains(dotId)) {
         component.markCompleted();
 
@@ -1013,6 +1065,114 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
       }
 
       component.markIdle();
+    }
+  }
+
+  Color get _bottleTintColor {
+    switch (level.materialStyle) {
+      case RangoliMaterialStyle.riceFlour:
+      case RangoliMaterialStyle.ricePaste:
+      case RangoliMaterialStyle.whiteOnGeru:
+        return _riceWhite;
+
+      case RangoliMaterialStyle.coloredPowder:
+        final selected = _coloringController.selectedColorValue;
+
+        if (selected != null) {
+          return Color(selected);
+        }
+
+        final colors = level.allowedColorValues;
+
+        if (colors.isNotEmpty) {
+          return Color(colors.first);
+        }
+
+        return _gold;
+
+      case RangoliMaterialStyle.flowerPetals:
+        return _gold;
+    }
+  }
+
+  Color get _boardMaterialColor {
+    switch (level.materialStyle) {
+      case RangoliMaterialStyle.riceFlour:
+        return const Color(0xFF5A392B);
+
+      case RangoliMaterialStyle.ricePaste:
+        return const Color(0xFF624438);
+
+      case RangoliMaterialStyle.coloredPowder:
+        return const Color(0xFF5B4638);
+
+      case RangoliMaterialStyle.flowerPetals:
+        return const Color(0xFF493E35);
+
+      case RangoliMaterialStyle.whiteOnGeru:
+        return const Color(0xFF9A4432);
+    }
+  }
+
+  Color get _boardSurfaceColor {
+    switch (level.materialStyle) {
+      case RangoliMaterialStyle.riceFlour:
+        return const Color(0xFF4B3026);
+
+      case RangoliMaterialStyle.ricePaste:
+        return const Color(0xFF51372F);
+
+      case RangoliMaterialStyle.coloredPowder:
+        return const Color(0xFF4A392F);
+
+      case RangoliMaterialStyle.flowerPetals:
+        return const Color(0xFF3C342E);
+
+      case RangoliMaterialStyle.whiteOnGeru:
+        return const Color(0xFF7E3427);
+    }
+  }
+
+  Color get _staticLineworkColor {
+    switch (level.materialStyle) {
+      case RangoliMaterialStyle.riceFlour:
+      case RangoliMaterialStyle.ricePaste:
+      case RangoliMaterialStyle.whiteOnGeru:
+        return _riceWhite;
+
+      case RangoliMaterialStyle.coloredPowder:
+        return _gold;
+
+      case RangoliMaterialStyle.flowerPetals:
+        return _gold;
+    }
+  }
+
+  Color get _materialEffectColor {
+    switch (level.materialStyle) {
+      case RangoliMaterialStyle.riceFlour:
+      case RangoliMaterialStyle.ricePaste:
+      case RangoliMaterialStyle.whiteOnGeru:
+        return _riceWhite;
+
+      case RangoliMaterialStyle.coloredPowder:
+        return _gold;
+
+      case RangoliMaterialStyle.flowerPetals:
+        return _gold;
+    }
+  }
+
+  Color get _pathCompletionEffectColor {
+    switch (level.materialStyle) {
+      case RangoliMaterialStyle.riceFlour:
+      case RangoliMaterialStyle.ricePaste:
+      case RangoliMaterialStyle.whiteOnGeru:
+        return _teal;
+
+      case RangoliMaterialStyle.coloredPowder:
+      case RangoliMaterialStyle.flowerPetals:
+        return _gold;
     }
   }
 

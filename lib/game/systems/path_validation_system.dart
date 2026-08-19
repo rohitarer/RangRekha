@@ -12,8 +12,6 @@ enum PathValidationStatus {
   alreadyCompleted,
 }
 
-/// Geometry information calculated when the player's actual
-/// finger stroke is checked against the intended Rangoli path.
 class PathGeometryValidation {
   const PathGeometryValidation({
     required this.isValid,
@@ -24,22 +22,9 @@ class PathGeometryValidation {
   });
 
   final bool isValid;
-
-  /// Number of finger points inspected.
   final int checkedPoints;
-
-  /// Furthest distance any finger point moved away from
-  /// the intended path.
   final double maxDeviation;
-
-  /// Average distance from the player's finger path to
-  /// the intended Rangoli path.
   final double averageDeviation;
-
-  /// Allowed distance from the intended path.
-  ///
-  /// This is difficulty-adjusted unless an explicit tolerance
-  /// was supplied by the caller.
   final double tolerance;
 }
 
@@ -55,21 +40,13 @@ class PathValidationResult {
   });
 
   final PathValidationStatus status;
-
   final RangoliPath? path;
-
   final int? matchedPathId;
 
-  /// True when actual finger coordinates were supplied
-  /// and corridor validation was performed.
   final bool geometryChecked;
-
-  /// True when the finger stroke remained inside the
-  /// acceptable path corridor.
   final bool geometryValid;
 
   final double? maxDeviation;
-
   final double? averageDeviation;
 
   bool get isValid =>
@@ -82,46 +59,10 @@ class PathValidationResult {
       status == PathValidationStatus.invalid;
 
   bool get isAlreadyCompleted =>
-      status ==
-      PathValidationStatus.alreadyCompleted;
+      status == PathValidationStatus.alreadyCompleted;
 }
 
-/// Validates player strokes against Rangoli level data.
-///
-/// Validation has two layers:
-///
-/// 1. Dot sequence validation
-///    The player must visit the correct Rangoli dots
-///    in the correct order.
-///
-/// 2. Optional geometry validation
-///    The actual finger stroke must remain reasonably
-///    close to the expected path.
-///
-/// Geometry validation is optional so callers that only
-/// provide dot IDs continue working.
-///
-/// Geometry tolerance is difficulty-aware:
-///
-/// Beginner -> 1.25x
-/// Easy     -> 1.15x
-/// Medium   -> 1.00x
-/// Hard     -> 0.92x
-/// Master   -> 0.85x
-///
-/// Explicit [tolerance] values always override automatic
-/// difficulty tuning.
 abstract final class PathValidationSystem {
-  /// Validates a completed finger stroke.
-  ///
-  /// [dotIds] contains the dots reached through snapping.
-  ///
-  /// When [drawnPoints] and [boardSize] are supplied, the
-  /// player's actual finger path is also checked against the
-  /// expected Rangoli path corridor.
-  ///
-  /// When [tolerance] is null, the value is automatically
-  /// selected from the campaign level difficulty.
   static PathValidationResult validateStroke({
     required RangoliLevel level,
     required List<int> dotIds,
@@ -130,7 +71,7 @@ abstract final class PathValidationSystem {
     Size? boardSize,
     double? tolerance,
   }) {
-    final cleanedSequence =
+    final List<int> cleanedSequence =
         _removeConsecutiveDuplicates(
       dotIds,
     );
@@ -138,12 +79,12 @@ abstract final class PathValidationSystem {
     if (cleanedSequence.length <
         GameConstants.minimumDotsPerPath) {
       return const PathValidationResult(
-        status:
-            PathValidationStatus.invalid,
+        status: PathValidationStatus.invalid,
       );
     }
 
-    for (final path in level.paths) {
+    for (final RangoliPath path
+        in _gameplayPaths(level)) {
       if (!_matchesPath(
         path,
         cleanedSequence,
@@ -156,31 +97,29 @@ abstract final class PathValidationSystem {
       )) {
         return PathValidationResult(
           status:
-              PathValidationStatus
-                  .alreadyCompleted,
+              PathValidationStatus.alreadyCompleted,
           path: path,
           matchedPathId: path.id,
         );
       }
 
-      final shouldCheckGeometry =
+      final bool shouldCheckGeometry =
           drawnPoints != null &&
-          boardSize != null &&
-          drawnPoints.length >= 2 &&
-          _isValidBoardSize(
-            boardSize,
-          );
+              boardSize != null &&
+              drawnPoints.length >= 2 &&
+              _isValidBoardSize(
+                boardSize,
+              );
 
       if (!shouldCheckGeometry) {
         return PathValidationResult(
-          status:
-              PathValidationStatus.valid,
+          status: PathValidationStatus.valid,
           path: path,
           matchedPathId: path.id,
         );
       }
 
-      final geometry =
+      final PathGeometryValidation geometry =
           validatePathGeometry(
         level: level,
         path: path,
@@ -191,28 +130,24 @@ abstract final class PathValidationSystem {
 
       if (!geometry.isValid) {
         return PathValidationResult(
-          status:
-              PathValidationStatus.invalid,
+          status: PathValidationStatus.invalid,
           path: path,
           matchedPathId: path.id,
           geometryChecked: true,
           geometryValid: false,
-          maxDeviation:
-              geometry.maxDeviation,
+          maxDeviation: geometry.maxDeviation,
           averageDeviation:
               geometry.averageDeviation,
         );
       }
 
       return PathValidationResult(
-        status:
-            PathValidationStatus.valid,
+        status: PathValidationStatus.valid,
         path: path,
         matchedPathId: path.id,
         geometryChecked: true,
         geometryValid: true,
-        maxDeviation:
-            geometry.maxDeviation,
+        maxDeviation: geometry.maxDeviation,
         averageDeviation:
             geometry.averageDeviation,
       );
@@ -221,29 +156,18 @@ abstract final class PathValidationSystem {
     if (canStillBecomeValid(
       level: level,
       dotIds: cleanedSequence,
-      completedPathIds:
-          completedPathIds,
+      completedPathIds: completedPathIds,
     )) {
       return const PathValidationResult(
-        status:
-            PathValidationStatus.incomplete,
+        status: PathValidationStatus.incomplete,
       );
     }
 
     return const PathValidationResult(
-      status:
-          PathValidationStatus.invalid,
+      status: PathValidationStatus.invalid,
     );
   }
 
-  /// Checks the player's actual finger coordinates against
-  /// the intended Rangoli line.
-  ///
-  /// Each finger point must remain inside the tolerance
-  /// corridor surrounding the expected path.
-  ///
-  /// If [tolerance] is not supplied, campaign difficulty
-  /// automatically determines the corridor width.
   static PathGeometryValidation
       validatePathGeometry({
     required RangoliLevel level,
@@ -252,29 +176,24 @@ abstract final class PathValidationSystem {
     required Size boardSize,
     double? tolerance,
   }) {
-    final safeTolerance =
+    final double safeTolerance =
         _resolveTolerance(
       level: level,
       tolerance: tolerance,
     );
 
-    if (!_isValidBoardSize(
-          boardSize,
-        ) ||
+    if (!_isValidBoardSize(boardSize) ||
         drawnPoints.length < 2) {
       return PathGeometryValidation(
         isValid: false,
         checkedPoints: 0,
-        maxDeviation:
-            double.infinity,
-        averageDeviation:
-            double.infinity,
-        tolerance:
-            safeTolerance,
+        maxDeviation: double.infinity,
+        averageDeviation: double.infinity,
+        tolerance: safeTolerance,
       );
     }
 
-    final expectedPoints =
+    final List<Offset> expectedPoints =
         _pathPoints(
       level: level,
       path: path,
@@ -285,27 +204,22 @@ abstract final class PathValidationSystem {
       return PathGeometryValidation(
         isValid: false,
         checkedPoints: 0,
-        maxDeviation:
-            double.infinity,
-        averageDeviation:
-            double.infinity,
-        tolerance:
-            safeTolerance,
+        maxDeviation: double.infinity,
+        averageDeviation: double.infinity,
+        tolerance: safeTolerance,
       );
     }
 
-    var checkedPoints = 0;
-    var totalDeviation = 0.0;
-    var maxDeviation = 0.0;
+    int checkedPoints = 0;
+    double totalDeviation = 0.0;
+    double maxDeviation = 0.0;
 
-    for (final point in drawnPoints) {
-      if (!_isFinitePoint(
-        point,
-      )) {
+    for (final Offset point in drawnPoints) {
+      if (!_isFinitePoint(point)) {
         continue;
       }
 
-      final deviation =
+      final double deviation =
           GeometryUtils.distanceToPolyline(
         point: point,
         pathPoints: expectedPoints,
@@ -318,13 +232,10 @@ abstract final class PathValidationSystem {
 
       checkedPoints++;
 
-      totalDeviation +=
-          deviation;
+      totalDeviation += deviation;
 
-      if (deviation >
-          maxDeviation) {
-        maxDeviation =
-            deviation;
+      if (deviation > maxDeviation) {
+        maxDeviation = deviation;
       }
     }
 
@@ -332,48 +243,32 @@ abstract final class PathValidationSystem {
       return PathGeometryValidation(
         isValid: false,
         checkedPoints: 0,
-        maxDeviation:
-            double.infinity,
-        averageDeviation:
-            double.infinity,
-        tolerance:
-            safeTolerance,
+        maxDeviation: double.infinity,
+        averageDeviation: double.infinity,
+        tolerance: safeTolerance,
       );
     }
 
-    final averageDeviation =
-        totalDeviation /
-        checkedPoints;
+    final double averageDeviation =
+        totalDeviation / checkedPoints;
 
     return PathGeometryValidation(
-      isValid:
-          maxDeviation <=
-          safeTolerance,
-      checkedPoints:
-          checkedPoints,
-      maxDeviation:
-          maxDeviation,
-      averageDeviation:
-          averageDeviation,
-      tolerance:
-          safeTolerance,
+      isValid: maxDeviation <= safeTolerance,
+      checkedPoints: checkedPoints,
+      maxDeviation: maxDeviation,
+      averageDeviation: averageDeviation,
+      tolerance: safeTolerance,
     );
   }
 
-  /// Returns the effective geometry tolerance for a level.
-  ///
-  /// Useful for tests and future debugging UI.
   static double toleranceForLevel(
     RangoliLevel level,
   ) {
-    return GameConstants
-        .pathToleranceForLevel(
+    return GameConstants.pathToleranceForLevel(
       level.id,
     );
   }
 
-  /// Returns true while drawing when the current snapped
-  /// sequence could still become one of the unfinished paths.
   static bool canStillBecomeValid({
     required RangoliLevel level,
     required List<int> dotIds,
@@ -383,12 +278,13 @@ abstract final class PathValidationSystem {
       return true;
     }
 
-    final sequence =
+    final List<int> sequence =
         _removeConsecutiveDuplicates(
       dotIds,
     );
 
-    for (final path in level.paths) {
+    for (final RangoliPath path
+        in _gameplayPaths(level)) {
       if (completedPathIds.contains(
         path.id,
       )) {
@@ -406,16 +302,14 @@ abstract final class PathValidationSystem {
     return false;
   }
 
-  /// Returns valid next target dot IDs for the player's
-  /// current snapped sequence.
   static Set<int> allowedNextDotIds({
     required RangoliLevel level,
     required List<int> currentDotIds,
     Set<int> completedPathIds = const <int>{},
   }) {
-    final result = <int>{};
+    final Set<int> result = <int>{};
 
-    final sequence =
+    final List<int> sequence =
         _removeConsecutiveDuplicates(
       currentDotIds,
     );
@@ -423,12 +317,12 @@ abstract final class PathValidationSystem {
     if (sequence.isEmpty) {
       return validStartDotIds(
         level: level,
-        completedPathIds:
-            completedPathIds,
+        completedPathIds: completedPathIds,
       );
     }
 
-    for (final path in level.paths) {
+    for (final RangoliPath path
+        in _gameplayPaths(level)) {
       if (completedPathIds.contains(
         path.id,
       )) {
@@ -442,27 +336,27 @@ abstract final class PathValidationSystem {
       );
     }
 
-    return result;
+    return result.where((int dotId) {
+      return level.dotById(dotId)?.isInteractive ==
+          true;
+    }).toSet();
   }
 
-  /// Returns all legal starting dots for unfinished paths.
   static Set<int> validStartDotIds({
     required RangoliLevel level,
     Set<int> completedPathIds = const <int>{},
   }) {
-    final result = <int>{};
+    final Set<int> result = <int>{};
 
-    for (final path in level.paths) {
-      if (completedPathIds.contains(
-            path.id,
-          ) ||
+    for (final RangoliPath path
+        in _gameplayPaths(level)) {
+      if (completedPathIds.contains(path.id) ||
           path.dotIds.isEmpty) {
         continue;
       }
 
       if (path.isClosed) {
-        if (GameConstants
-            .allowRotatedClosedPaths) {
+        if (GameConstants.allowRotatedClosedPaths) {
           result.addAll(
             path.dotIds,
           );
@@ -479,28 +373,35 @@ abstract final class PathValidationSystem {
         path.dotIds.first,
       );
 
-      if (GameConstants
-          .allowReverseOpenPaths) {
+      if (path.allowReverse &&
+          GameConstants.allowReverseOpenPaths) {
         result.add(
           path.dotIds.last,
         );
       }
     }
 
-    return result;
+    return result.where((int dotId) {
+      return level.dotById(dotId)?.isInteractive ==
+          true;
+    }).toSet();
   }
 
-  /// Returns true after every required level path has
-  /// been completed.
   static bool isLevelComplete({
     required RangoliLevel level,
     required Set<int> completedPathIds,
   }) {
-    if (level.paths.isEmpty) {
+    final List<RangoliPath> requiredPaths =
+        _requiredGameplayPaths(
+      level,
+    );
+
+    if (requiredPaths.isEmpty) {
       return false;
     }
 
-    for (final path in level.paths) {
+    for (final RangoliPath path
+        in requiredPaths) {
       if (!completedPathIds.contains(
         path.id,
       )) {
@@ -511,18 +412,23 @@ abstract final class PathValidationSystem {
     return true;
   }
 
-  /// Level completion progress from 0.0 to 1.0.
   static double completionProgress({
     required RangoliLevel level,
     required Set<int> completedPathIds,
   }) {
-    if (level.paths.isEmpty) {
+    final List<RangoliPath> requiredPaths =
+        _requiredGameplayPaths(
+      level,
+    );
+
+    if (requiredPaths.isEmpty) {
       return 0.0;
     }
 
-    var completed = 0;
+    int completed = 0;
 
-    for (final path in level.paths) {
+    for (final RangoliPath path
+        in requiredPaths) {
       if (completedPathIds.contains(
         path.id,
       )) {
@@ -530,8 +436,7 @@ abstract final class PathValidationSystem {
       }
     }
 
-    return (completed /
-            level.paths.length)
+    return (completed / requiredPaths.length)
         .clamp(
           0.0,
           1.0,
@@ -539,9 +444,6 @@ abstract final class PathValidationSystem {
         .toDouble();
   }
 
-  /// Returns the expected pixel positions for a Rangoli path.
-  ///
-  /// Useful for hints, debugging and future visual validation.
   static List<Offset> expectedPathPoints({
     required RangoliLevel level,
     required RangoliPath path,
@@ -560,6 +462,10 @@ abstract final class PathValidationSystem {
     RangoliPath path,
     List<int> sequence,
   ) {
+    if (!path.isGameplay) {
+      return false;
+    }
+
     if (path.dotIds.length !=
         sequence.length) {
       return false;
@@ -573,20 +479,20 @@ abstract final class PathValidationSystem {
         return true;
       }
 
-      if (!GameConstants
-          .allowReverseOpenPaths) {
+      if (!path.allowReverse ||
+          !GameConstants.allowReverseOpenPaths) {
         return false;
       }
 
       return _listsEqual(
-        path.dotIds.reversed
-            .toList(),
+        path.dotIds.reversed.toList(
+          growable: false,
+        ),
         sequence,
       );
     }
 
-    if (!GameConstants
-        .allowRotatedClosedPaths) {
+    if (!GameConstants.allowRotatedClosedPaths) {
       if (_listsEqual(
         path.dotIds,
         sequence,
@@ -594,9 +500,14 @@ abstract final class PathValidationSystem {
         return true;
       }
 
+      if (!path.allowReverse) {
+        return false;
+      }
+
       return _listsEqual(
-        path.dotIds.reversed
-            .toList(),
+        path.dotIds.reversed.toList(
+          growable: false,
+        ),
         sequence,
       );
     }
@@ -604,56 +515,53 @@ abstract final class PathValidationSystem {
     return _matchesClosedPath(
       path.dotIds,
       sequence,
+      allowReverse: path.allowReverse,
     );
   }
 
   static bool _matchesClosedPath(
     List<int> expected,
-    List<int> actual,
-  ) {
-    if (expected.length !=
-            actual.length ||
+    List<int> actual, {
+    required bool allowReverse,
+  }) {
+    if (expected.length != actual.length ||
         expected.isEmpty) {
       return false;
     }
 
-    for (var start = 0;
+    for (int start = 0;
         start < expected.length;
         start++) {
-      var forwardMatch = true;
-      var reverseMatch = true;
+      bool forwardMatch = true;
+      bool reverseMatch = allowReverse;
 
-      for (var index = 0;
+      for (int index = 0;
           index < expected.length;
           index++) {
-        final forwardIndex =
-            (start + index) %
-            expected.length;
+        final int forwardIndex =
+            (start + index) % expected.length;
 
-        final reverseIndex =
-            (start - index) %
-            expected.length;
-
-        if (expected[
-                forwardIndex] !=
+        if (expected[forwardIndex] !=
             actual[index]) {
           forwardMatch = false;
         }
 
-        if (expected[
-                reverseIndex] !=
-            actual[index]) {
-          reverseMatch = false;
+        if (allowReverse) {
+          final int reverseIndex =
+              (start - index) % expected.length;
+
+          if (expected[reverseIndex] !=
+              actual[index]) {
+            reverseMatch = false;
+          }
         }
 
-        if (!forwardMatch &&
-            !reverseMatch) {
+        if (!forwardMatch && !reverseMatch) {
           break;
         }
       }
 
-      if (forwardMatch ||
-          reverseMatch) {
+      if (forwardMatch || reverseMatch) {
         return true;
       }
     }
@@ -665,6 +573,10 @@ abstract final class PathValidationSystem {
     RangoliPath path,
     List<int> sequence,
   ) {
+    if (!path.isGameplay) {
+      return false;
+    }
+
     if (sequence.length >
         path.dotIds.length) {
       return false;
@@ -678,84 +590,89 @@ abstract final class PathValidationSystem {
         return true;
       }
 
-      if (!GameConstants
-          .allowReverseOpenPaths) {
+      if (!path.allowReverse ||
+          !GameConstants.allowReverseOpenPaths) {
         return false;
       }
 
       return _isPrefix(
-        path.dotIds.reversed
-            .toList(),
+        path.dotIds.reversed.toList(
+          growable: false,
+        ),
         sequence,
       );
     }
 
-    if (!GameConstants
-        .allowRotatedClosedPaths) {
+    if (!GameConstants.allowRotatedClosedPaths) {
+      if (_isPrefix(
+        path.dotIds,
+        sequence,
+      )) {
+        return true;
+      }
+
+      if (!path.allowReverse) {
+        return false;
+      }
+
       return _isPrefix(
-            path.dotIds,
-            sequence,
-          ) ||
-          _isPrefix(
-            path.dotIds.reversed
-                .toList(),
-            sequence,
-          );
+        path.dotIds.reversed.toList(
+          growable: false,
+        ),
+        sequence,
+      );
     }
 
     return _matchesClosedPartial(
       path.dotIds,
       sequence,
+      allowReverse: path.allowReverse,
     );
   }
 
   static bool _matchesClosedPartial(
     List<int> expected,
-    List<int> actual,
-  ) {
-    if (actual.length >
-            expected.length ||
+    List<int> actual, {
+    required bool allowReverse,
+  }) {
+    if (actual.length > expected.length ||
         actual.isEmpty) {
       return false;
     }
 
-    for (var start = 0;
+    for (int start = 0;
         start < expected.length;
         start++) {
-      var forwardMatch = true;
-      var reverseMatch = true;
+      bool forwardMatch = true;
+      bool reverseMatch = allowReverse;
 
-      for (var index = 0;
+      for (int index = 0;
           index < actual.length;
           index++) {
-        final forwardIndex =
-            (start + index) %
-            expected.length;
+        final int forwardIndex =
+            (start + index) % expected.length;
 
-        final reverseIndex =
-            (start - index) %
-            expected.length;
-
-        if (expected[
-                forwardIndex] !=
+        if (expected[forwardIndex] !=
             actual[index]) {
           forwardMatch = false;
         }
 
-        if (expected[
-                reverseIndex] !=
-            actual[index]) {
-          reverseMatch = false;
+        if (allowReverse) {
+          final int reverseIndex =
+              (start - index) % expected.length;
+
+          if (expected[reverseIndex] !=
+              actual[index]) {
+            reverseMatch = false;
+          }
         }
 
-        if (!forwardMatch &&
-            !reverseMatch) {
+        if (!forwardMatch && !reverseMatch) {
           break;
         }
       }
 
-      if (forwardMatch ||
-          reverseMatch) {
+      if (forwardMatch || reverseMatch) {
         return true;
       }
     }
@@ -768,98 +685,86 @@ abstract final class PathValidationSystem {
     required List<int> sequence,
     required Set<int> output,
   }) {
-    if (sequence.length >=
-        path.dotIds.length) {
+    if (!path.isGameplay ||
+        sequence.length >= path.dotIds.length) {
       return;
     }
 
     if (!path.isClosed) {
       _collectNextFromDirection(
-        expected:
-            path.dotIds,
-        sequence:
-            sequence,
-        output:
-            output,
+        expected: path.dotIds,
+        sequence: sequence,
+        output: output,
       );
 
-      if (GameConstants
-          .allowReverseOpenPaths) {
+      if (path.allowReverse &&
+          GameConstants.allowReverseOpenPaths) {
         _collectNextFromDirection(
-          expected:
-              path.dotIds.reversed
-                  .toList(),
-          sequence:
-              sequence,
-          output:
-              output,
+          expected: path.dotIds.reversed.toList(
+            growable: false,
+          ),
+          sequence: sequence,
+          output: output,
         );
       }
 
       return;
     }
 
-    if (!GameConstants
-        .allowRotatedClosedPaths) {
+    if (!GameConstants.allowRotatedClosedPaths) {
       _collectNextFromDirection(
-        expected:
-            path.dotIds,
-        sequence:
-            sequence,
-        output:
-            output,
+        expected: path.dotIds,
+        sequence: sequence,
+        output: output,
       );
 
-      _collectNextFromDirection(
-        expected:
-            path.dotIds.reversed
-                .toList(),
-        sequence:
-            sequence,
-        output:
-            output,
-      );
+      if (path.allowReverse) {
+        _collectNextFromDirection(
+          expected: path.dotIds.reversed.toList(
+            growable: false,
+          ),
+          sequence: sequence,
+          output: output,
+        );
+      }
 
       return;
     }
 
-    final expected =
+    final List<int> expected =
         path.dotIds;
 
-    for (var start = 0;
+    for (int start = 0;
         start < expected.length;
         start++) {
-      var forwardMatch = true;
-      var reverseMatch = true;
+      bool forwardMatch = true;
+      bool reverseMatch = path.allowReverse;
 
-      for (var index = 0;
+      for (int index = 0;
           index < sequence.length;
           index++) {
-        final forwardIndex =
-            (start + index) %
-            expected.length;
+        final int forwardIndex =
+            (start + index) % expected.length;
 
-        final reverseIndex =
-            (start - index) %
-            expected.length;
-
-        if (expected[
-                forwardIndex] !=
+        if (expected[forwardIndex] !=
             sequence[index]) {
           forwardMatch = false;
         }
 
-        if (expected[
-                reverseIndex] !=
-            sequence[index]) {
-          reverseMatch = false;
+        if (path.allowReverse) {
+          final int reverseIndex =
+              (start - index) % expected.length;
+
+          if (expected[reverseIndex] !=
+              sequence[index]) {
+            reverseMatch = false;
+          }
         }
       }
 
       if (forwardMatch) {
-        final nextIndex =
-            (start +
-                    sequence.length) %
+        final int nextIndex =
+            (start + sequence.length) %
                 expected.length;
 
         output.add(
@@ -868,9 +773,8 @@ abstract final class PathValidationSystem {
       }
 
       if (reverseMatch) {
-        final nextIndex =
-            (start -
-                    sequence.length) %
+        final int nextIndex =
+            (start - sequence.length) %
                 expected.length;
 
         output.add(
@@ -892,11 +796,9 @@ abstract final class PathValidationSystem {
       return;
     }
 
-    if (sequence.length <
-        expected.length) {
+    if (sequence.length < expected.length) {
       output.add(
-        expected[
-            sequence.length],
+        expected[sequence.length],
       );
     }
   }
@@ -905,12 +807,11 @@ abstract final class PathValidationSystem {
     List<int> expected,
     List<int> actual,
   ) {
-    if (actual.length >
-        expected.length) {
+    if (actual.length > expected.length) {
       return false;
     }
 
-    for (var index = 0;
+    for (int index = 0;
         index < actual.length;
         index++) {
       if (expected[index] !=
@@ -926,16 +827,14 @@ abstract final class PathValidationSystem {
     List<int> first,
     List<int> second,
   ) {
-    if (first.length !=
-        second.length) {
+    if (first.length != second.length) {
       return false;
     }
 
-    for (var index = 0;
+    for (int index = 0;
         index < first.length;
         index++) {
-      if (first[index] !=
-          second[index]) {
+      if (first[index] != second[index]) {
         return false;
       }
     }
@@ -943,23 +842,21 @@ abstract final class PathValidationSystem {
     return true;
   }
 
-  static List<int>
-      _removeConsecutiveDuplicates(
+  static List<int> _removeConsecutiveDuplicates(
     List<int> values,
   ) {
     if (values.isEmpty) {
       return const <int>[];
     }
 
-    final result = <int>[
+    final List<int> result = <int>[
       values.first,
     ];
 
-    for (var index = 1;
+    for (int index = 1;
         index < values.length;
         index++) {
-      if (values[index] !=
-          result.last) {
+      if (values[index] != result.last) {
         result.add(
           values[index],
         );
@@ -974,13 +871,26 @@ abstract final class PathValidationSystem {
     required RangoliPath path,
     required Size boardSize,
   }) {
-    final result =
+    if (path.hasVectorGeometry) {
+      return path
+          .sampleVectorGeometry(
+            stepsPerSegment: 48,
+          )
+          .map(
+            (point) => point.toOffset(
+              boardSize,
+            ),
+          )
+          .toList(
+            growable: false,
+          );
+    }
+
+    final List<Offset> result =
         <Offset>[];
 
-    for (final dotId
-        in path.dotIds) {
-      final dot =
-          level.dotById(
+    for (final int dotId in path.dotIds) {
+      final dot = level.dotById(
         dotId,
       );
 
@@ -998,17 +908,29 @@ abstract final class PathValidationSystem {
     return result;
   }
 
-  /// Resolves the final geometry tolerance.
-  ///
-  /// An explicit caller-supplied value always wins.
-  ///
-  /// Otherwise use the campaign difficulty:
-  ///
-  /// Beginner 20px × 1.25 = 25px
-  /// Easy     20px × 1.15 = 23px
-  /// Medium   20px × 1.00 = 20px
-  /// Hard     20px × 0.92 = 18.4px
-  /// Master   20px × 0.85 = 17px
+  static Iterable<RangoliPath> _gameplayPaths(
+    RangoliLevel level,
+  ) {
+    return level.paths.where(
+      (RangoliPath path) =>
+          path.isGameplay,
+    );
+  }
+
+  static List<RangoliPath> _requiredGameplayPaths(
+    RangoliLevel level,
+  ) {
+    return level.paths
+        .where(
+          (RangoliPath path) =>
+              path.isGameplay &&
+              path.isRequired,
+        )
+        .toList(
+          growable: false,
+        );
+  }
+
   static double _resolveTolerance({
     required RangoliLevel level,
     required double? tolerance,
@@ -1019,13 +941,10 @@ abstract final class PathValidationSystem {
       );
     }
 
-    final difficultyTolerance =
-        GameConstants.pathToleranceForLevel(
-      level.id,
-    );
-
     return _sanitizeTolerance(
-      difficultyTolerance,
+      GameConstants.pathToleranceForLevel(
+        level.id,
+      ),
     );
   }
 
@@ -1034,8 +953,7 @@ abstract final class PathValidationSystem {
   ) {
     if (!tolerance.isFinite ||
         tolerance <= 0) {
-      return GameConstants
-          .pathToleranceRadius;
+      return GameConstants.pathToleranceRadius;
     }
 
     return tolerance;

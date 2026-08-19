@@ -28,13 +28,9 @@ class LevelCompletionResult {
   final int coinsEarned;
   final bool isFirstCompletion;
 
-  bool get isPerfect =>
-      stars == 3 &&
-      mistakes == 0 &&
-      hintsUsed == 0;
+  bool get isPerfect => stars == 3 && mistakes == 0 && hintsUsed == 0;
 
-  bool get earnedCoins =>
-      coinsEarned > 0;
+  bool get earnedCoins => coinsEarned > 0;
 }
 
 /// Owns the lifecycle of one playable Rangoli level.
@@ -59,15 +55,10 @@ class LevelController extends ChangeNotifier {
   LevelController({
     required RangoliLevel level,
     LevelRepository? levelRepository,
-  })  : _level = level,
-        _levelRepository =
-            levelRepository ?? LevelRepository.instance,
-        _drawingController = DrawingController(
-          level: level,
-        ) {
-    _drawingController.addListener(
-      _onDrawingChanged,
-    );
+  }) : _level = level,
+       _levelRepository = levelRepository ?? LevelRepository.instance,
+       _drawingController = DrawingController(level: level) {
+    _drawingController.addListener(_onDrawingChanged);
   }
 
   /// Convenience constructor when only a level ID is known.
@@ -75,13 +66,10 @@ class LevelController extends ChangeNotifier {
     int levelId, {
     LevelRepository? levelRepository,
   }) {
-    final repository =
-        levelRepository ?? LevelRepository.instance;
+    final repository = levelRepository ?? LevelRepository.instance;
 
     return LevelController(
-      level: repository.requireLevel(
-        levelId,
-      ),
+      level: repository.requireLevel(levelId),
       levelRepository: repository,
     );
   }
@@ -90,106 +78,75 @@ class LevelController extends ChangeNotifier {
   final LevelRepository _levelRepository;
   final DrawingController _drawingController;
 
+  static const int _baseScore = 100;
+  static const int _mistakePenalty = 4;
+  static const int _hintPenalty = 8;
+  static const int _threeStarMinimumScore = 85;
+  static const int _twoStarMinimumScore = 60;
+
   int _hintsUsed = 0;
 
   LevelCompletionResult? _completionResult;
 
   bool _completionHandled = false;
 
-  RangoliLevel get level =>
-      _level;
+  RangoliLevel get level => _level;
 
-  DrawingController get drawingController =>
-      _drawingController;
+  DrawingController get drawingController => _drawingController;
 
-  int get levelId =>
-      _level.id;
+  int get levelId => _level.id;
 
-  int get hintsUsed =>
-      _hintsUsed;
+  int get hintsUsed => _hintsUsed;
 
-  int get mistakes =>
-      _drawingController.mistakes;
+  int get mistakes => _drawingController.mistakes;
 
-  int get completedPathCount =>
-      _drawingController.completedPathCount;
+  int get completedPathCount => _drawingController.completedPathCount;
 
-  int get totalPathCount =>
-      _drawingController.totalPathCount;
+  int get totalPathCount => _drawingController.totalPathCount;
 
-  double get progress =>
-      _drawingController.progress;
+  double get progress => _drawingController.progress;
 
-  bool get isDrawing =>
-      _drawingController.isDrawing;
+  bool get isDrawing => _drawingController.isDrawing;
 
-  bool get isLevelComplete =>
-      _drawingController.isLevelComplete;
+  bool get isLevelComplete => _drawingController.isLevelComplete;
 
-  bool get completionHandled =>
-      _completionHandled;
+  bool get completionHandled => _completionHandled;
 
-  LevelCompletionResult?
-      get completionResult =>
-          _completionResult;
+  LevelCompletionResult? get completionResult => _completionResult;
 
   /// Current score estimate while the player is still drawing.
-  int get estimatedScore =>
-      ScoringSystem.estimatedScore(
-        mistakes: mistakes,
-        hintsUsed: _hintsUsed,
-      );
+  int get estimatedScore => currentScore.score;
 
   /// Current star estimate while the player is still drawing.
-  int get estimatedStars =>
-      ScoringSystem.estimatedStars(
-        mistakes: mistakes,
-        hintsUsed: _hintsUsed,
-      );
+  int get estimatedStars => currentScore.stars;
 
   /// Full current scoring calculation.
-  LevelScore get currentScore =>
-      ScoringSystem.calculate(
-        mistakes: mistakes,
-        hintsUsed: _hintsUsed,
-      );
+  LevelScore get currentScore => _calculateCurrentScore();
 
   /// True while there is still an unfinished path that a
   /// hint could reveal.
   bool get canUseHint =>
-      !isLevelComplete &&
-      _drawingController
-              .nextIncompletePathId !=
-          null;
+      !isLevelComplete && _drawingController.nextIncompletePathId != null;
 
   /// Path ID that the next hint should target.
-  int? get nextHintPathId =>
-      _drawingController
-          .nextIncompletePathId;
+  int? get nextHintPathId => _drawingController.nextIncompletePathId;
 
   /// Dot IDs belonging to the next hint path.
-  List<int> get nextHintDotIds =>
-      _drawingController
-          .nextHintDotIds;
+  List<int> get nextHintDotIds => _drawingController.nextHintDotIds;
 
   /// Next campaign level.
   ///
   /// Returns null on Level 100.
-  RangoliLevel? get nextLevel =>
-      _levelRepository.nextLevel(
-        _level.id,
-      );
+  RangoliLevel? get nextLevel => _levelRepository.nextLevel(_level.id);
 
-  bool get hasNextLevel =>
-      nextLevel != null;
+  bool get hasNextLevel => nextLevel != null;
 
   /// Records one successfully granted hint.
   ///
   /// Call this only after the rewarded-ad/hint action
   /// actually succeeds.
   bool registerHintUsed() {
-    if (!canUseHint ||
-        _completionHandled) {
+    if (!canUseHint || _completionHandled) {
       return false;
     }
 
@@ -208,40 +165,27 @@ class LevelController extends ChangeNotifier {
   /// [isFirstCompletion] is supplied by ProgressController,
   /// because only persisted campaign state knows whether
   /// this level has been completed before.
-  LevelCompletionResult?
-      completeLevel({
-    required bool isFirstCompletion,
-  }) {
+  LevelCompletionResult? completeLevel({required bool isFirstCompletion}) {
     if (!isLevelComplete) {
       return null;
     }
 
-    if (_completionHandled &&
-        _completionResult != null) {
+    if (_completionHandled && _completionResult != null) {
       return _completionResult;
     }
 
-    final score =
-        ScoringSystem.calculate(
-      mistakes: mistakes,
-      hintsUsed: _hintsUsed,
-    );
+    final score = currentScore;
 
-    final coinsEarned =
-        isFirstCompletion
-            ? _level.rewardCoins
-            : 0;
+    final coinsEarned = isFirstCompletion ? _level.rewardCoins : 0;
 
-    final result =
-        LevelCompletionResult(
+    final result = LevelCompletionResult(
       levelId: _level.id,
       stars: score.stars,
       score: score.score,
       mistakes: score.mistakes,
       hintsUsed: score.hintsUsed,
       coinsEarned: coinsEarned,
-      isFirstCompletion:
-          isFirstCompletion,
+      isFirstCompletion: isFirstCompletion,
     );
 
     _completionResult = result;
@@ -274,8 +218,7 @@ class LevelController extends ChangeNotifier {
   ///
   /// Mainly useful during UI/navigation recovery.
   void resetCompletionState() {
-    if (!_completionHandled &&
-        _completionResult == null) {
+    if (!_completionHandled && _completionResult == null) {
       return;
     }
 
@@ -289,12 +232,40 @@ class LevelController extends ChangeNotifier {
     notifyListeners();
   }
 
+  LevelScore _calculateCurrentScore() {
+    final score = _calculateScore();
+
+    return LevelScore(
+      stars: _calculateStars(score),
+      score: score,
+      mistakes: mistakes,
+      hintsUsed: _hintsUsed,
+    );
+  }
+
+  int _calculateScore() {
+    return (_baseScore -
+            (mistakes * _mistakePenalty) -
+            (_hintsUsed * _hintPenalty))
+        .clamp(0, _baseScore)
+        .toInt();
+  }
+
+  int _calculateStars(int score) {
+    if (score >= _threeStarMinimumScore) {
+      return 3;
+    }
+
+    if (score >= _twoStarMinimumScore) {
+      return 2;
+    }
+
+    return 1;
+  }
+
   @override
   void dispose() {
-    _drawingController
-        .removeListener(
-      _onDrawingChanged,
-    );
+    _drawingController.removeListener(_onDrawingChanged);
 
     _drawingController.dispose();
 

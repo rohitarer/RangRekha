@@ -1,38 +1,66 @@
-import 'package:flutter/material.dart';
+import 'dart:ui';
 
-/// A normalized dot/anchor used by a Rangoli level.
-///
-/// x and y are stored from 0.0 → 1.0 instead of pixels.
-///
-/// Example:
-/// x: 0.5, y: 0.5 = center of the board.
-///
-/// This keeps every level responsive across different screen sizes.
+import 'package:flutter/foundation.dart';
+
+enum RangoliDotRole {
+  visibleDot,
+  interactiveAnchor,
+  pathAnchor,
+  controlPoint,
+}
+
 @immutable
 class RangoliDot {
   const RangoliDot({
     required this.id,
     required this.x,
     required this.y,
-    this.isAnchor = true,
-  })  : assert(x >= 0 && x <= 1),
-        assert(y >= 0 && y <= 1);
+    this.role = RangoliDotRole.visibleDot,
+    bool? isAnchor,
+  })  : _anchorOverride = isAnchor,
+        assert(id > 0),
+        assert(x >= 0.0 && x <= 1.0),
+        assert(y >= 0.0 && y <= 1.0);
 
-  /// Unique dot ID inside the level.
   final int id;
 
-  /// Horizontal normalized position: 0.0 → 1.0.
+  /// Normalized horizontal position: 0.0 → 1.0.
   final double x;
 
-  /// Vertical normalized position: 0.0 → 1.0.
+  /// Normalized vertical position: 0.0 → 1.0.
   final double y;
 
-  /// Whether drawing can snap directly to this dot.
-  ///
-  /// Later some dots may exist only as visual Rangoli guides.
-  final bool isAnchor;
+  final RangoliDotRole role;
 
-  /// Converts normalized coordinates to actual board pixels.
+  /// Preserves compatibility with older level data using `isAnchor`.
+  final bool? _anchorOverride;
+
+  /// Whether drawing can snap to this point.
+  bool get isAnchor {
+    if (_anchorOverride != null) {
+      return _anchorOverride;
+    }
+
+    return role == RangoliDotRole.visibleDot ||
+        role == RangoliDotRole.interactiveAnchor;
+  }
+
+  /// Whether this point should be drawn on the dotted gameplay board.
+  bool get isVisible =>
+      role == RangoliDotRole.visibleDot;
+
+  /// Whether the player can interact/snap with this point.
+  bool get isInteractive => isAnchor;
+
+  bool get isInvisibleAnchor =>
+      role == RangoliDotRole.interactiveAnchor;
+
+  bool get isPathAnchor =>
+      role == RangoliDotRole.pathAnchor;
+
+  bool get isControlPoint =>
+      role == RangoliDotRole.controlPoint;
+
   Offset toOffset(Size boardSize) {
     return Offset(
       x * boardSize.width,
@@ -44,21 +72,25 @@ class RangoliDot {
     int? id,
     double? x,
     double? y,
+    RangoliDotRole? role,
     bool? isAnchor,
   }) {
     return RangoliDot(
       id: id ?? this.id,
       x: x ?? this.x,
       y: y ?? this.y,
-      isAnchor: isAnchor ?? this.isAnchor,
+      role: role ?? this.role,
+      isAnchor: isAnchor ??
+          (role == null ? _anchorOverride : null),
     );
   }
 
   Map<String, dynamic> toJson() {
-    return {
+    return <String, dynamic>{
       'id': id,
       'x': x,
       'y': y,
+      'role': role.name,
       'isAnchor': isAnchor,
     };
   }
@@ -67,10 +99,35 @@ class RangoliDot {
     Map<String, dynamic> json,
   ) {
     return RangoliDot(
-      id: json['id'] as int,
+      id: (json['id'] as num).toInt(),
       x: (json['x'] as num).toDouble(),
       y: (json['y'] as num).toDouble(),
-      isAnchor: json['isAnchor'] as bool? ?? true,
+      role: _roleFromJson(
+        json['role'],
+      ),
+      isAnchor: json['isAnchor'] as bool?,
+    );
+  }
+
+  static RangoliDotRole _roleFromJson(
+    dynamic value,
+  ) {
+    if (value == null) {
+      // Old level JSON did not contain roles.
+      return RangoliDotRole.visibleDot;
+    }
+
+    final String name = value.toString();
+
+    for (final RangoliDotRole role
+        in RangoliDotRole.values) {
+      if (role.name == name) {
+        return role;
+      }
+    }
+
+    throw FormatException(
+      'Unknown RangoliDotRole: $name',
     );
   }
 
@@ -81,6 +138,7 @@ class RangoliDot {
             other.id == id &&
             other.x == x &&
             other.y == y &&
+            other.role == role &&
             other.isAnchor == isAnchor;
   }
 
@@ -89,11 +147,18 @@ class RangoliDot {
         id,
         x,
         y,
+        role,
         isAnchor,
       );
 
   @override
   String toString() {
-    return 'RangoliDot(id: $id, x: $x, y: $y, anchor: $isAnchor)';
+    return 'RangoliDot('
+        'id: $id, '
+        'x: $x, '
+        'y: $y, '
+        'role: ${role.name}, '
+        'anchor: $isAnchor'
+        ')';
   }
 }
