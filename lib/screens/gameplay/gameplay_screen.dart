@@ -459,18 +459,34 @@ class _GameplayScreenState extends State<GameplayScreen>
         children: [
           const _GameplayBackground(),
           SafeArea(
-            child: Column(
-              children: [
-                _buildTopBar(),
-                _buildStatusMetrics(),
-                const SizedBox(height: AppSizes.spaceSM),
-                _buildReferenceAndTools(),
-                const SizedBox(height: AppSizes.spaceXS),
-                _buildGameplayStatus(),
-                const SizedBox(height: AppSizes.spaceXS),
-                Expanded(child: _buildBoardSection()),
-                _buildBottomControls(),
-              ],
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final isShortScreen = constraints.maxHeight < 700;
+                final boardGap = isShortScreen
+                    ? 20.0
+                    : constraints.maxHeight < 820
+                    ? AppSizes.spaceLG
+                    : AppSizes.spaceXL;
+
+                return Column(
+                  children: [
+                    _buildTopBar(),
+                    SizedBox(
+                      height: isShortScreen
+                          ? AppSizes.spaceXXS
+                          : AppSizes.spaceXS,
+                    ),
+                    _buildReferenceAndTools(),
+                    const SizedBox(height: AppSizes.spaceXS),
+                    _buildGameplayStatus(),
+                    SizedBox(height: boardGap),
+                    Expanded(child: _buildBoardSection()),
+                    _buildBottomControls(),
+                    const SizedBox(height: AppSizes.spaceMD),
+                    _buildBannerAdSlot(),
+                  ],
+                );
+              },
             ),
           ),
         ],
@@ -512,46 +528,6 @@ class _GameplayScreenState extends State<GameplayScreen>
               ],
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStatusMetrics() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSizes.spaceLG),
-      child: Wrap(
-        alignment: WrapAlignment.end,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 10,
-        runSpacing: 2,
-        children: [
-          if (_levelController.mistakes > 0)
-            _StatusMetric(
-              icon: Icons.close_rounded,
-              iconColor: AppColors.coral,
-              text:
-                  '${_levelController.mistakes} '
-                  '${_levelController.mistakes == 1 ? 'mistake' : 'mistakes'}',
-              textColor: AppColors.coral,
-            ),
-          if (_coloringController.mistakeCount > 0)
-            _StatusMetric(
-              icon: Icons.palette_outlined,
-              iconColor: AppColors.coral,
-              text:
-                  '${_coloringController.mistakeCount} '
-                  '${_coloringController.mistakeCount == 1 ? 'color mistake' : 'color mistakes'}',
-              textColor: AppColors.coral,
-            ),
-          if (_levelController.hintsUsed > 0)
-            _StatusMetric(
-              icon: Icons.lightbulb_rounded,
-              iconColor: AppColors.gold,
-              text:
-                  '${_levelController.hintsUsed} '
-                  '${_levelController.hintsUsed == 1 ? 'hint' : 'hints'}',
-            ),
         ],
       ),
     );
@@ -761,64 +737,53 @@ class _GameplayScreenState extends State<GameplayScreen>
     final drawing = _levelController.drawingController;
 
     if (_isFullyComplete) {
-      return 'Rangoli ready. Tap Submit when you are happy.';
+      return 'Rangoli ready';
     }
 
     if (_isColoringPhase) {
       final remaining = _coloringController.remainingRequiredRegionCount;
-
       final selectedColor = _coloringController.selectedColorValue;
 
       if (selectedColor == null) {
-        return 'Choose a color to begin filling the Rangoli.';
+        return 'Choose a color';
       }
 
       if (remaining == 1) {
-        return 'Color the final region to finish the Rangoli.';
+        return 'Fill the final region';
       }
 
-      return 'Choose a color, then tap a region to fill it.';
+      return 'Fill the Rangoli';
     }
 
     if (drawing.isDrawing) {
-      final count = drawing.currentDotIds.length;
-
-      if (count <= 1) {
-        return 'Follow the reference and continue the pattern';
-      }
-
-      return '$count dots connected';
+      return 'Follow the pattern';
     }
 
     final result = drawing.lastValidationResult;
 
     if (result?.geometryChecked == true && result?.geometryValid == false) {
-      return 'Stay closer to the Rangoli line.';
+      return 'Stay closer to the pattern';
     }
 
     switch (drawing.lastValidationStatus) {
       case PathValidationStatus.valid:
         if (_drawingComplete && _hasColoring) {
-          return 'Drawing complete. Now add the Rangoli colors.';
+          return 'Add the colors';
         }
 
         if (_drawingComplete) {
-          return 'Drawing complete. Review it, then Submit.';
+          return 'Rangoli ready';
         }
 
-        return 'Beautiful! Path completed.';
+        return 'Follow the pattern';
 
       case PathValidationStatus.alreadyCompleted:
-        return 'That path is already complete.';
-
       case PathValidationStatus.incomplete:
-        return 'Complete the full path in one stroke.';
-
       case PathValidationStatus.invalid:
-        return 'That stroke does not match the reference.';
+        return 'Try that stroke again';
 
       case null:
-        return 'Start near a dot and recreate the reference.';
+        return 'Start near a dot';
     }
   }
 
@@ -870,12 +835,10 @@ class _GameplayScreenState extends State<GameplayScreen>
       builder: (context, constraints) {
         final availableWidth = constraints.maxWidth - (AppSizes.spaceLG * 2);
 
-        final availableHeight = constraints.maxHeight - AppSizes.spaceMD;
-
         final boardSize = math.max(
           0.0,
           math.min(
-            math.min(availableWidth, availableHeight),
+            math.min(availableWidth, constraints.maxHeight),
             AppSizes.maxBoardWidth,
           ),
         );
@@ -884,7 +847,8 @@ class _GameplayScreenState extends State<GameplayScreen>
           return const SizedBox.shrink();
         }
 
-        return Center(
+        return Align(
+          alignment: Alignment.topCenter,
           child: SizedBox(
             width: boardSize,
             height: boardSize,
@@ -908,7 +872,7 @@ class _GameplayScreenState extends State<GameplayScreen>
           AppSizes.spaceLG,
           AppSizes.spaceSM,
           AppSizes.spaceLG,
-          AppSizes.spaceLG,
+          0,
         ),
         child: Row(
           children: [
@@ -946,7 +910,7 @@ class _GameplayScreenState extends State<GameplayScreen>
           AppSizes.spaceLG,
           AppSizes.spaceSM,
           AppSizes.spaceLG,
-          AppSizes.spaceLG,
+          0,
         ),
         child: Row(
           children: [
@@ -999,7 +963,7 @@ class _GameplayScreenState extends State<GameplayScreen>
         AppSizes.spaceLG,
         AppSizes.spaceSM,
         AppSizes.spaceLG,
-        AppSizes.spaceLG,
+        0,
       ),
       child: Row(
         children: [
@@ -1016,9 +980,7 @@ class _GameplayScreenState extends State<GameplayScreen>
           const SizedBox(width: AppSizes.spaceSM),
           Expanded(
             child: GameButton(
-              label: _levelController.hintsUsed > 0
-                  ? 'HINT (${_levelController.hintsUsed})'
-                  : 'HINT',
+              label: 'HINT',
               icon: Icons.lightbulb_rounded,
               style: GameButtonStyle.secondary,
               isEnabled:
@@ -1032,6 +994,10 @@ class _GameplayScreenState extends State<GameplayScreen>
         ],
       ),
     );
+  }
+
+  Widget _buildBannerAdSlot() {
+    return const SizedBox(height: 56);
   }
 }
 
@@ -1111,7 +1077,6 @@ class _GameplayBackgroundPainter extends CustomPainter {
 
     for (final position in const <Offset>[
       Offset(0.10, 0.20),
-      Offset(0.90, 0.26),
       Offset(0.08, 0.67),
       Offset(0.87, 0.91),
     ]) {
@@ -1224,41 +1189,6 @@ class _ColorPelletButton extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _StatusMetric extends StatelessWidget {
-  const _StatusMetric({
-    required this.icon,
-    required this.iconColor,
-    required this.text,
-    this.textColor,
-  });
-
-  final IconData icon;
-
-  final Color iconColor;
-
-  final String text;
-
-  final Color? textColor;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 14, color: iconColor),
-        const SizedBox(width: 3),
-        Text(
-          text,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: textColor ?? AppColors.textSecondary,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ],
     );
   }
 }

@@ -86,8 +86,6 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
 
   bool _submissionCelebrationShown = false;
 
-  static const Color _purple = Color(0xFF4A2B8C);
-
   static const Color _gold = Color(0xFFF6B73C);
 
   static const Color _teal = Color(0xFF20C7C9);
@@ -334,9 +332,9 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
   double _dotRadiusForBoard() {
     final shortestSide = size.x < size.y ? size.x : size.y;
 
-    final radius = shortestSide * 0.014;
+    final radius = shortestSide * 0.0105;
 
-    return radius.clamp(3.5, 6.5).toDouble();
+    return radius.clamp(3.2, 4.6).toDouble();
   }
 
   @override
@@ -345,6 +343,8 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
 
     _drawStaticLinework(canvas);
 
+    _drawGuidanceMarkers(canvas);
+
     super.render(canvas);
   }
 
@@ -352,47 +352,160 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
     final rect = Rect.fromLTWH(0, 0, size.x, size.y);
 
     final radius = Radius.circular(
-      (size.x * 0.055).clamp(18.0, 32.0).toDouble(),
+      (size.x * 0.052).clamp(18.0, 28.0).toDouble(),
     );
 
     final rRect = RRect.fromRectAndRadius(rect, radius);
 
     final shadowPath = Path()..addRRect(rRect);
 
-    canvas.drawShadow(shadowPath, const Color(0x33000000), 8, false);
+    canvas.drawShadow(shadowPath, const Color(0x26000000), 6, false);
 
-    final backgroundPaint = Paint()
+    final shellPaint = Paint()
       ..color = _boardSurfaceColor
       ..style = PaintingStyle.fill
       ..isAntiAlias = true;
 
-    canvas.drawRRect(rRect, backgroundPaint);
+    canvas.drawRRect(rRect, shellPaint);
 
-    final innerRect = rect.deflate(4);
+    final innerRect = rect.deflate(3);
 
-    if (innerRect.width > 0 && innerRect.height > 0) {
-      final innerRadius = Radius.circular(
-        (radius.x - 4).clamp(1.0, radius.x).toDouble(),
+    if (innerRect.width <= 0 || innerRect.height <= 0) {
+      return;
+    }
+
+    final innerRadius = Radius.circular(
+      (radius.x - 3).clamp(1.0, radius.x).toDouble(),
+    );
+    final innerRRect = RRect.fromRectAndRadius(innerRect, innerRadius);
+
+    final materialPaint = Paint()
+      ..color = _boardMaterialColor
+      ..style = PaintingStyle.fill
+      ..isAntiAlias = true;
+
+    canvas.drawRRect(innerRRect, materialPaint);
+
+    final shortestSide = math.min(innerRect.width, innerRect.height);
+
+    final atmospherePaint = Paint()
+      ..shader = Gradient.radial(
+        Offset(
+          innerRect.left + innerRect.width * 0.46,
+          innerRect.top + innerRect.height * 0.40,
+        ),
+        shortestSide * 0.78,
+        <Color>[
+          _withOpacity(_boardEdgeColor, 0.065),
+          const Color(0x00000000),
+          const Color(0x18000000),
+        ],
+        <double>[0.0, 0.62, 1.0],
+      )
+      ..style = PaintingStyle.fill
+      ..isAntiAlias = true;
+
+    canvas.drawRRect(innerRRect, atmospherePaint);
+
+    canvas.save();
+    canvas.clipRRect(innerRRect);
+
+    final speckPaint = Paint()
+      ..style = PaintingStyle.fill
+      ..isAntiAlias = true;
+
+    for (var index = 0; index < 42; index++) {
+      final xRatio = ((index * 37 + 11) % 101) / 101.0;
+      final yRatio = ((index * 61 + 23) % 103) / 103.0;
+
+      speckPaint.color = _withOpacity(
+        _boardTextureColor,
+        0.018 + ((index % 3) * 0.008),
       );
 
-      final innerPaint = Paint()
-        ..color = _boardMaterialColor
-        ..style = PaintingStyle.fill
-        ..isAntiAlias = true;
-
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(innerRect, innerRadius),
-        innerPaint,
+      canvas.drawCircle(
+        Offset(
+          innerRect.left + (innerRect.width * xRatio),
+          innerRect.top + (innerRect.height * yRatio),
+        ),
+        0.35 + ((index % 4) * 0.12),
+        speckPaint,
       );
     }
 
-    final borderPaint = Paint()
-      ..color = _withOpacity(_purple, 0.12)
+    canvas.restore();
+
+    final edgePaint = Paint()
+      ..color = _withOpacity(_boardEdgeColor, 0.13)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4
+      ..strokeWidth = 0.9
       ..isAntiAlias = true;
 
-    canvas.drawRRect(rRect, borderPaint);
+    canvas.drawRRect(innerRRect, edgePaint);
+  }
+
+  void _drawGuidanceMarkers(Canvas canvas) {
+    if (drawingController.isLevelComplete) {
+      return;
+    }
+
+    final automaticIds = _automaticGuidanceDotIds(
+      drawingController.allowedDotIds,
+    );
+    final guidanceIds = <int>{...automaticIds, ..._hintDotIds};
+
+    if (guidanceIds.isEmpty) {
+      return;
+    }
+
+    final currentIds = drawingController.currentDotIds.toSet();
+    final completedIds = <int>{};
+
+    for (final stroke in drawingController.completedStrokes) {
+      completedIds.addAll(stroke.dotIds);
+    }
+
+    final baseRadius = _dotRadiusForBoard();
+
+    for (final dotId in guidanceIds) {
+      if (currentIds.contains(dotId) || completedIds.contains(dotId)) {
+        continue;
+      }
+
+      final dot = level.dotById(dotId);
+
+      if (dot == null) {
+        continue;
+      }
+
+      final point = dot.toOffset(boardSize);
+      final isHint = _hintDotIds.contains(dotId);
+      final ringRadius = baseRadius * (isHint ? 1.45 : 1.25);
+
+      final haloPaint = Paint()
+        ..color = _withOpacity(_teal, isHint ? 0.10 : 0.065)
+        ..style = PaintingStyle.fill
+        ..isAntiAlias = true;
+
+      canvas.drawCircle(point, ringRadius * 1.38, haloPaint);
+
+      final ringPaint = Paint()
+        ..color = _withOpacity(_teal, isHint ? 0.85 : 0.62)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = isHint ? 1.15 : 0.95
+        ..isAntiAlias = true;
+
+      canvas.drawCircle(point, ringRadius, ringPaint);
+
+      if (!dot.isVisible) {
+        final centerPaint = Paint()
+          ..color = _withOpacity(_riceWhite, 0.88)
+          ..style = PaintingStyle.fill
+          ..isAntiAlias = true;
+
+        canvas.drawCircle(point, baseRadius * 0.42, centerPaint);
+      }
+    }
   }
 
   void _drawStaticLinework(Canvas canvas) {
@@ -580,9 +693,9 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
     final effect = PowderEffect(
       position: Vector2(point.dx, point.dy),
       color: _materialEffectColor,
-      particleCount: 14,
-      spreadRadius: _powderRadius(),
-      duration: 0.52,
+      particleCount: _snapPowderParticleCount,
+      spreadRadius: _snapPowderRadius(),
+      duration: _snapPowderDuration,
     );
 
     effect.priority = 60;
@@ -719,10 +832,38 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
     add(powder);
   }
 
-  double _powderRadius() {
+  int get _snapPowderParticleCount {
+    switch (level.materialStyle) {
+      case RangoliMaterialStyle.riceFlour:
+      case RangoliMaterialStyle.ricePaste:
+      case RangoliMaterialStyle.whiteOnGeru:
+        return 4;
+
+      case RangoliMaterialStyle.coloredPowder:
+        return 6;
+
+      case RangoliMaterialStyle.flowerPetals:
+        return 7;
+    }
+  }
+
+  double get _snapPowderDuration {
+    switch (level.materialStyle) {
+      case RangoliMaterialStyle.riceFlour:
+      case RangoliMaterialStyle.ricePaste:
+      case RangoliMaterialStyle.whiteOnGeru:
+        return 0.18;
+
+      case RangoliMaterialStyle.coloredPowder:
+      case RangoliMaterialStyle.flowerPetals:
+        return 0.26;
+    }
+  }
+
+  double _snapPowderRadius() {
     final shortestSide = size.x < size.y ? size.x : size.y;
 
-    return (shortestSide * 0.08).clamp(22.0, 38.0).toDouble();
+    return (shortestSide * 0.020).clamp(5.0, 9.0).toDouble();
   }
 
   double _completionRadius() {
@@ -766,9 +907,26 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
   }
 
   void showHint(Iterable<int> dotIds) {
-    _hintDotIds
-      ..clear()
-      ..addAll(dotIds.where(_dotComponents.containsKey));
+    _hintDotIds.clear();
+
+    final currentDotIds = drawingController.currentDotIds.toSet();
+    final completedDotIds = <int>{};
+
+    for (final stroke in drawingController.completedStrokes) {
+      completedDotIds.addAll(stroke.dotIds);
+    }
+
+    for (final dotId in dotIds) {
+      if (level.dotById(dotId) == null ||
+          currentDotIds.contains(dotId) ||
+          completedDotIds.contains(dotId)) {
+        continue;
+      }
+
+      _hintDotIds.add(dotId);
+
+      break;
+    }
 
     _syncDotStates();
   }
@@ -963,11 +1121,13 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
       return <int>{};
     }
 
-    final allowed = allowedDotIds.where((dotId) {
-      final dot = level.dotById(dotId);
+    if (level.id > 5) {
+      return <int>{};
+    }
 
-      return dot?.isVisible == true;
-    }).toSet();
+    final allowed = allowedDotIds
+        .where((dotId) => level.dotById(dotId) != null)
+        .toSet();
 
     if (allowed.isEmpty) {
       return <int>{};
@@ -993,27 +1153,31 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
   }
 
   Set<int> _minimalStartGuidance(Set<int> allowedDotIds) {
-    final visibleAllowedIds = allowedDotIds.where((dotId) {
-      final dot = level.dotById(dotId);
-
-      return dot?.isVisible == true;
-    }).toSet();
-
-    if (visibleAllowedIds.isEmpty) {
+    if (allowedDotIds.isEmpty) {
       return <int>{};
     }
 
-    final anchorIds = visibleAllowedIds.where((dotId) {
+    final visibleAnchorIds = allowedDotIds.where((dotId) {
+      final dot = level.dotById(dotId);
+
+      return dot?.isVisible == true && dot?.isAnchor == true;
+    }).toList()..sort();
+
+    if (visibleAnchorIds.isNotEmpty) {
+      return <int>{visibleAnchorIds.first};
+    }
+
+    final anchorIds = allowedDotIds.where((dotId) {
       final dot = level.dotById(dotId);
 
       return dot?.isAnchor == true;
-    }).toSet();
+    }).toList()..sort();
 
     if (anchorIds.isNotEmpty) {
-      return anchorIds;
+      return <int>{anchorIds.first};
     }
 
-    final ordered = visibleAllowedIds.toList()..sort();
+    final ordered = allowedDotIds.toList()..sort();
 
     return <int>{ordered.first};
   }
@@ -1024,11 +1188,6 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
     }
 
     final currentDotIds = drawingController.currentDotIds.toSet();
-
-    final allowedDotIds = drawingController.allowedDotIds;
-
-    final automaticGuidanceDotIds = _automaticGuidanceDotIds(allowedDotIds);
-
     final completedDotIds = <int>{};
 
     for (final stroke in drawingController.completedStrokes) {
@@ -1037,23 +1196,10 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
 
     for (final entry in _dotComponents.entries) {
       final dotId = entry.key;
-
       final component = entry.value;
 
       if (currentDotIds.contains(dotId)) {
         component.markSnapped();
-
-        continue;
-      }
-
-      if (_hintDotIds.contains(dotId)) {
-        component.markHinted();
-
-        continue;
-      }
-
-      if (automaticGuidanceDotIds.contains(dotId)) {
-        component.markAvailable();
 
         continue;
       }
@@ -1130,6 +1276,32 @@ class RangoliBoard extends PositionComponent with DragCallbacks {
 
       case RangoliMaterialStyle.whiteOnGeru:
         return const Color(0xFF7E3427);
+    }
+  }
+
+  Color get _boardEdgeColor {
+    switch (level.materialStyle) {
+      case RangoliMaterialStyle.riceFlour:
+      case RangoliMaterialStyle.ricePaste:
+      case RangoliMaterialStyle.whiteOnGeru:
+        return _riceWhite;
+
+      case RangoliMaterialStyle.coloredPowder:
+      case RangoliMaterialStyle.flowerPetals:
+        return _gold;
+    }
+  }
+
+  Color get _boardTextureColor {
+    switch (level.materialStyle) {
+      case RangoliMaterialStyle.riceFlour:
+      case RangoliMaterialStyle.ricePaste:
+      case RangoliMaterialStyle.whiteOnGeru:
+        return _riceWhite;
+
+      case RangoliMaterialStyle.coloredPowder:
+      case RangoliMaterialStyle.flowerPetals:
+        return _gold;
     }
   }
 

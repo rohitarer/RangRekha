@@ -72,6 +72,7 @@ flutter:
 
     # Level map / selection thumbnails
     - assets/images/rangoli/thumbnails/
+    - assets/images/rangoli/decor/
 
     # -------------------------------------------------------------------------
     # Audio

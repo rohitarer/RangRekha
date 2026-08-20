@@ -5,330 +5,240 @@ import 'package:provider/provider.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_sizes.dart';
-import '../../data/level_repository.dart';
-import '../../models/rangoli_level.dart';
 import '../../state/progress_controller.dart';
-import '../../widgets/level_button.dart';
 import '../gameplay/gameplay_screen.dart';
 
+const Map<int, _DecorPlacement> _decorPlacements = {
+  1: _DecorPlacement(
+    assetPath: 'assets/images/rangoli/decor/gujurat1.png',
+    size: 104,
+    rotateX: 0.11,
+    rotateZ: -0.04,
+  ),
+  11: _DecorPlacement(
+    assetPath: 'assets/images/rangoli/decor/gujurat2.png',
+    size: 118,
+    rotateX: 0.13,
+    rotateZ: 0.025,
+  ),
+  17: _DecorPlacement(
+    assetPath: 'assets/images/rangoli/decor/gujurat3.png',
+    size: 98,
+    rotateX: 0.10,
+    rotateZ: -0.025,
+  ),
+  27: _DecorPlacement(
+    assetPath: 'assets/images/rangoli/decor/karnataka1.png',
+    size: 126,
+    rotateX: 0.15,
+    rotateZ: 0.04,
+  ),
+  33: _DecorPlacement(
+    assetPath: 'assets/images/rangoli/decor/karnataka2.png',
+    size: 108,
+    rotateX: 0.12,
+    rotateZ: -0.05,
+  ),
+  43: _DecorPlacement(
+    assetPath: 'assets/images/rangoli/decor/karnataka3.png',
+    size: 136,
+    rotateX: 0.16,
+    rotateZ: 0.02,
+  ),
+  49: _DecorPlacement(
+    assetPath: 'assets/images/rangoli/decor/maharashtra1.png',
+    size: 112,
+    rotateX: 0.13,
+    rotateZ: -0.035,
+  ),
+  59: _DecorPlacement(
+    assetPath: 'assets/images/rangoli/decor/maharashtra2.png',
+    size: 124,
+    rotateX: 0.14,
+    rotateZ: 0.05,
+  ),
+  65: _DecorPlacement(
+    assetPath: 'assets/images/rangoli/decor/maharashtra3.png',
+    size: 96,
+    rotateX: 0.10,
+    rotateZ: -0.02,
+  ),
+  75: _DecorPlacement(
+    assetPath: 'assets/images/rangoli/decor/rajasthan1.png',
+    size: 132,
+    rotateX: 0.15,
+    rotateZ: 0.035,
+  ),
+  81: _DecorPlacement(
+    assetPath: 'assets/images/rangoli/decor/rajasthan2.png',
+    size: 116,
+    rotateX: 0.12,
+    rotateZ: -0.045,
+  ),
+  91: _DecorPlacement(
+    assetPath: 'assets/images/rangoli/decor/rajasthan3.png',
+    size: 128,
+    rotateX: 0.14,
+    rotateZ: 0.025,
+  ),
+};
+
 class LevelMapScreen extends StatefulWidget {
-  const LevelMapScreen({
-    super.key,
-  });
+  const LevelMapScreen({super.key});
 
   @override
-  State<LevelMapScreen> createState() =>
-      _LevelMapScreenState();
+  State<LevelMapScreen> createState() => _LevelMapScreenState();
 }
 
-class _LevelMapScreenState
-    extends State<LevelMapScreen> {
-  final ScrollController _scrollController =
-      ScrollController();
-
-  final LevelRepository _levelRepository =
-      LevelRepository.instance;
+class _LevelMapScreenState extends State<LevelMapScreen> {
+  final ScrollController _scrollController = ScrollController();
 
   int? _lastAutoScrolledLevel;
 
   @override
   void dispose() {
     _scrollController.dispose();
-
     super.dispose();
   }
 
-  LevelButtonState _stateForLevel(
-    RangoliLevel level,
-    ProgressController progressController,
-  ) {
-    if (progressController.isLevelCompleted(
-      level.id,
-    )) {
-      return LevelButtonState.completed;
+  _LevelState _stateForLevel(int level, ProgressController progressController) {
+    if (progressController.isLevelCompleted(level)) {
+      return _LevelState.completed;
     }
 
-    if (level.id ==
-        progressController.currentLevel) {
-      return LevelButtonState.current;
+    if (level == progressController.currentLevel) {
+      return _LevelState.current;
     }
 
-    if (progressController.isLevelUnlocked(
-      level.id,
-    )) {
-      return LevelButtonState.unlocked;
+    if (progressController.isLevelUnlocked(level)) {
+      return _LevelState.unlocked;
     }
 
-    return LevelButtonState.locked;
+    return _LevelState.locked;
   }
 
-  List<_MapLevel> _buildLevels(
-    ProgressController progressController,
-  ) {
-    return _levelRepository.levels
-        .map(
-          (level) => _MapLevel(
-            data: level,
-            stars:
-                progressController.starsForLevel(
-              level.id,
-            ),
-            state: _stateForLevel(
-              level,
-              progressController,
-            ),
-          ),
-        )
-        .toList(
-          growable: false,
-        );
+  List<_MapLevel> _buildLevels(ProgressController progressController) {
+    return List.generate(100, (index) {
+      final levelNumber = index + 1;
+
+      return _MapLevel(
+        number: levelNumber,
+        difficulty: _difficultyForLevel(levelNumber),
+        stars: progressController.starsForLevel(levelNumber),
+        state: _stateForLevel(levelNumber, progressController),
+      );
+    });
   }
 
-  String _rangeForDifficulty(
-    RangoliDifficulty difficulty,
-  ) {
-    final matching =
-        _levelRepository.levelsByDifficulty(
-      difficulty,
-    );
+  static String _difficultyForLevel(int level) {
+    if (level <= 20) return 'Beginner';
+    if (level <= 40) return 'Easy';
+    if (level <= 60) return 'Medium';
+    if (level <= 80) return 'Hard';
 
-    if (matching.isEmpty) {
-      return '';
-    }
-
-    return 'Levels ${matching.first.id} – ${matching.last.id}';
+    return 'Master';
   }
 
-  void _scrollToCurrentLevel(
-    int currentLevel,
-  ) {
-    if (!_scrollController.hasClients) {
-      return;
-    }
+  void _scrollToCurrentLevel(int currentLevel) {
+    if (!_scrollController.hasClients) return;
 
-    final currentIndex =
-        _levelRepository.levels.indexWhere(
-      (level) =>
-          level.id == currentLevel,
-    );
-
-    if (currentIndex < 0) {
-      return;
-    }
-
+    // Each level occupies roughly this much vertical space.
     const itemHeight = 126.0;
-    const sectionHeaderHeight = 86.0;
 
-    var sectionCount = 0;
+    final offset = math.max(0, (currentLevel - 1) * itemHeight - 160);
 
-    for (
-      var index = 0;
-      index <= currentIndex;
-      index++
-    ) {
-      if (index == 0 ||
-          _levelRepository
-                  .levels[index]
-                  .difficulty !=
-              _levelRepository
-                  .levels[index - 1]
-                  .difficulty) {
-        sectionCount++;
-      }
-    }
-
-    final offset = math.max(
-      0,
-      (currentIndex * itemHeight) +
-          (sectionCount *
-              sectionHeaderHeight) -
-          160,
-    );
-
-    final maxScrollExtent =
-        _scrollController
-            .position
-            .maxScrollExtent;
+    final maxScrollExtent = _scrollController.position.maxScrollExtent;
 
     _scrollController.animateTo(
-      offset
-          .toDouble()
-          .clamp(
-            0.0,
-            maxScrollExtent,
-          ),
-      duration:
-          const Duration(
-        milliseconds: 700,
-      ),
-      curve:
-          Curves.easeOutCubic,
+      offset.toDouble().clamp(0.0, maxScrollExtent),
+      duration: const Duration(milliseconds: 700),
+      curve: Curves.easeOutCubic,
     );
   }
 
-  void _openLevel(
-    _MapLevel level,
-  ) {
-    if (level.state ==
-        LevelButtonState.locked) {
-      _showLockedMessage(
-        level.number,
-      );
-
+  void _openLevel(_MapLevel level) {
+    if (level.state == _LevelState.locked) {
+      _showLockedMessage(level.number);
       return;
     }
 
     Navigator.of(context).push(
       PageRouteBuilder<void>(
-        pageBuilder: (
-          context,
-          animation,
-          secondaryAnimation,
-        ) {
+        pageBuilder: (context, animation, secondaryAnimation) {
           return GameplayScreen(
-            levelNumber:
-                level.data.id,
-            gridSize:
-                level.data.gridRows,
-            referenceAsset:
-                level.data.referenceAsset,
+            levelNumber: level.number,
+            gridSize: _gridSizeForLevel(level.number),
           );
         },
-        transitionDuration:
-            const Duration(
-          milliseconds: 400,
-        ),
-        reverseTransitionDuration:
-            const Duration(
-          milliseconds: 300,
-        ),
-        transitionsBuilder: (
-          context,
-          animation,
-          secondaryAnimation,
-          child,
-        ) {
-          final fadeAnimation =
-              CurvedAnimation(
-            parent:
-                animation,
-            curve:
-                Curves.easeOut,
+        transitionDuration: const Duration(milliseconds: 400),
+        reverseTransitionDuration: const Duration(milliseconds: 300),
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          final fadeAnimation = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOut,
           );
 
-          final scaleAnimation =
-              Tween<double>(
-            begin: 0.96,
-            end: 1.0,
-          ).animate(
-            CurvedAnimation(
-              parent:
-                  animation,
-              curve:
-                  Curves.easeOutCubic,
-            ),
+          final scaleAnimation = Tween<double>(begin: 0.96, end: 1).animate(
+            CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
           );
 
           return FadeTransition(
-            opacity:
-                fadeAnimation,
-            child:
-                ScaleTransition(
-              scale:
-                  scaleAnimation,
-              child:
-                  child,
-            ),
+            opacity: fadeAnimation,
+            child: ScaleTransition(scale: scaleAnimation, child: child),
           );
         },
       ),
     );
   }
 
-  void _showLockedMessage(
-    int level,
-  ) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content:
-              Text(
-            'Complete the previous Rangoli to unlock Level $level',
-          ),
-        ),
-      );
+  int _gridSizeForLevel(int level) {
+    if (level <= 10) return 3;
+    if (level <= 25) return 4;
+    if (level <= 45) return 5;
+    if (level <= 65) return 6;
+    if (level <= 85) return 8;
+
+    return 10;
+  }
+
+  void _showLockedMessage(int level) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Complete the previous Rangoli to unlock Level $level'),
+      ),
+    );
   }
 
   @override
-  Widget build(
-    BuildContext context,
-  ) {
-    final progressController =
-        context.watch<
-            ProgressController>();
+  Widget build(BuildContext context) {
+    final progressController = context.watch<ProgressController>();
 
-    final levels =
-        _buildLevels(
-      progressController,
-    );
+    final levels = _buildLevels(progressController);
 
     if (!progressController.isLoading &&
-        _lastAutoScrolledLevel !=
-            progressController
-                .currentLevel) {
-      _lastAutoScrolledLevel =
-          progressController.currentLevel;
+        _lastAutoScrolledLevel != progressController.currentLevel) {
+      _lastAutoScrolledLevel = progressController.currentLevel;
 
-      WidgetsBinding.instance
-          .addPostFrameCallback(
-        (_) {
-          if (!mounted) {
-            return;
-          }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
 
-          _scrollToCurrentLevel(
-            progressController
-                .currentLevel,
-          );
-        },
-      );
+        _scrollToCurrentLevel(progressController.currentLevel);
+      });
     }
 
     return Scaffold(
-      backgroundColor:
-          AppColors.background,
+      backgroundColor: AppColors.background,
       body: Stack(
         children: [
-          const Positioned.fill(
-            child:
-                _LevelMapBackground(),
-          ),
+          const Positioned.fill(child: _LevelMapBackground()),
           SafeArea(
             child: Column(
               children: [
-                _buildHeader(
-                  context,
-                  progressController,
-                ),
-                const SizedBox(
-                  height:
-                      AppSizes.spaceSM,
-                ),
-                _buildProgressCard(
-                  context,
-                  progressController,
-                ),
-                const SizedBox(
-                  height:
-                      AppSizes.spaceSM,
-                ),
-                Expanded(
-                  child:
-                      _buildJourney(
-                    levels,
-                  ),
-                ),
+                _buildHeader(context, progressController),
+                const SizedBox(height: AppSizes.spaceSM),
+                _buildProgressCard(context, progressController),
+                const SizedBox(height: AppSizes.spaceSM),
+                Expanded(child: _buildJourney(levels)),
               ],
             ),
           ),
@@ -342,112 +252,59 @@ class _LevelMapScreenState
     ProgressController progressController,
   ) {
     return Padding(
-      padding:
-          const EdgeInsets.symmetric(
-        horizontal:
-            AppSizes.spaceMD,
-        vertical:
-            AppSizes.spaceXS,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSizes.spaceMD,
+        vertical: AppSizes.spaceXS,
       ),
       child: Row(
         children: [
           _CircularButton(
-            icon:
-                Icons.arrow_back_rounded,
-            onTap: () =>
-                Navigator.of(context)
-                    .pop(),
+            icon: Icons.arrow_back_rounded,
+            onTap: () => Navigator.of(context).pop(),
           ),
 
-          const SizedBox(
-            width:
-                AppSizes.spaceMD,
-          ),
+          const SizedBox(width: AppSizes.spaceMD),
 
           Expanded(
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   'Rangoli Journey',
-                  style:
-                      Theme.of(context)
-                          .textTheme
-                          .headlineSmall
-                          ?.copyWith(
-                            color:
-                                AppColors
-                                    .deepPurple,
-                            fontWeight:
-                                FontWeight
-                                    .w700,
-                          ),
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    color: AppColors.deepPurple,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 Text(
-                  'Master all ${_levelRepository.levelCount} Rangolis',
-                  style:
-                      Theme.of(context)
-                          .textTheme
-                          .bodySmall
-                          ?.copyWith(
-                            color:
-                                AppColors
-                                    .textSecondary,
-                          ),
+                  'Master all 100 Rangolis',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ],
             ),
           ),
 
           Container(
-            padding:
-                const EdgeInsets.symmetric(
-              horizontal:
-                  AppSizes.spaceSM,
-              vertical:
-                  AppSizes.spaceXS,
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSizes.spaceSM,
+              vertical: AppSizes.spaceXS,
             ),
-            decoration:
-                BoxDecoration(
-              color:
-                  AppColors.surface,
-              borderRadius:
-                  BorderRadius.circular(
-                AppSizes.radiusXL,
-              ),
-              border:
-                  Border.all(
-                color:
-                    AppColors.gold
-                        .withValues(
-                  alpha: 0.35,
-                ),
-              ),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(AppSizes.radiusXL),
+              border: Border.all(color: AppColors.gold.withValues(alpha: 0.35)),
             ),
             child: Row(
-              mainAxisSize:
-                  MainAxisSize.min,
               children: [
-                const Icon(
-                  Icons.star_rounded,
-                  color:
-                      AppColors.gold,
-                  size: 20,
-                ),
-                const SizedBox(
-                  width: 4,
-                ),
+                const Icon(Icons.star_rounded, color: AppColors.gold, size: 20),
+                const SizedBox(width: 4),
                 Text(
                   '${progressController.totalStars}',
-                  style:
-                      const TextStyle(
-                    color:
-                        AppColors
-                            .textPrimary,
-                    fontWeight:
-                        FontWeight
-                            .w700,
+                  style: const TextStyle(
+                    color: AppColors.textPrimary,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ],
@@ -462,61 +319,21 @@ class _LevelMapScreenState
     BuildContext context,
     ProgressController progressController,
   ) {
-    final totalLevels =
-        _levelRepository.levelCount;
-
-    final progress =
-        totalLevels == 0
-            ? 0.0
-            : (progressController
-                        .completedLevels /
-                    totalLevels)
-                .clamp(
-                  0.0,
-                  1.0,
-                );
+    final progress = progressController.campaignProgress;
 
     return Padding(
-      padding:
-          const EdgeInsets.symmetric(
-        horizontal:
-            AppSizes.spaceLG,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: AppSizes.spaceLG),
       child: Container(
-        padding:
-            const EdgeInsets.all(
-          AppSizes.spaceMD,
-        ),
-        decoration:
-            BoxDecoration(
-          color:
-              AppColors.surface,
-          borderRadius:
-              BorderRadius.circular(
-            AppSizes.radiusLG,
-          ),
-          border:
-              Border.all(
-            color:
-                AppColors.primary
-                    .withValues(
-              alpha: 0.10,
-            ),
-          ),
+        padding: const EdgeInsets.all(AppSizes.spaceMD),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(AppSizes.radiusLG),
+          border: Border.all(color: AppColors.primary.withValues(alpha: 0.10)),
           boxShadow: [
             BoxShadow(
-              color:
-                  AppColors
-                      .deepPurple
-                      .withValues(
-                alpha: 0.07,
-              ),
+              color: AppColors.deepPurple.withValues(alpha: 0.07),
               blurRadius: 16,
-              offset:
-                  const Offset(
-                0,
-                6,
-              ),
+              offset: const Offset(0, 6),
             ),
           ],
         ),
@@ -526,61 +343,32 @@ class _LevelMapScreenState
               children: [
                 Text(
                   'Your Journey',
-                  style:
-                      Theme.of(context)
-                          .textTheme
-                          .titleMedium
-                          ?.copyWith(
-                            fontWeight:
-                                FontWeight
-                                    .w700,
-                          ),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
 
                 const Spacer(),
 
                 Text(
-                  '${progressController.completedLevels} / $totalLevels',
-                  style:
-                      Theme.of(context)
-                          .textTheme
-                          .labelMedium
-                          ?.copyWith(
-                            color:
-                                AppColors
-                                    .primary,
-                            fontWeight:
-                                FontWeight
-                                    .w700,
-                          ),
+                  '${progressController.completedLevels} / 100',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ],
             ),
 
-            const SizedBox(
-              height:
-                  AppSizes.spaceSM,
-            ),
+            const SizedBox(height: AppSizes.spaceSM),
 
             ClipRRect(
-              borderRadius:
-                  BorderRadius.circular(
-                20,
-              ),
-              child:
-                  LinearProgressIndicator(
-                value:
-                    progress,
-                minHeight:
-                    AppSizes
-                        .progressBarHeight,
-                backgroundColor:
-                    AppColors.divider,
-                valueColor:
-                    const AlwaysStoppedAnimation<
-                        Color>(
-                  AppColors.teal,
-                ),
+              borderRadius: BorderRadius.circular(20),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: AppSizes.progressBarHeight,
+                backgroundColor: AppColors.divider,
+                valueColor: const AlwaysStoppedAnimation(AppColors.teal),
               ),
             ),
           ],
@@ -589,69 +377,34 @@ class _LevelMapScreenState
     );
   }
 
-  Widget _buildJourney(
-    List<_MapLevel> levels,
-  ) {
+  Widget _buildJourney(List<_MapLevel> levels) {
     return ListView.builder(
-      controller:
-          _scrollController,
-      physics:
-          const BouncingScrollPhysics(),
-      padding:
-          const EdgeInsets.only(
-        top:
-            AppSizes.spaceMD,
-        bottom:
-            AppSizes.spaceXXXL,
+      controller: _scrollController,
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.only(
+        top: AppSizes.spaceMD,
+        bottom: AppSizes.spaceXXXL,
       ),
-      itemCount:
-          levels.length,
-      itemBuilder: (
-        context,
-        index,
-      ) {
-        final level =
-            levels[index];
+      itemCount: levels.length,
+      itemBuilder: (context, index) {
+        final level = levels[index];
 
         return Column(
           children: [
-            if (_shouldShowSectionHeader(
-              index,
-              levels,
-            ))
+            if (_shouldShowSectionHeader(level.number))
               _SectionHeader(
-                title:
-                    level.difficulty,
-                rangeText:
-                    _rangeForDifficulty(
-                  level.data
-                      .difficulty,
-                ),
+                title: level.difficulty,
+                levelNumber: level.number,
               ),
-
             _JourneyLevelItem(
-              level:
-                  level,
-              alignment:
-                  _alignmentForIndex(
-                index,
-              ),
-              nextAlignment:
-                  index <
-                          levels.length -
-                              1
-                      ? _alignmentForIndex(
-                          index + 1,
-                        )
-                      : null,
-              isLast:
-                  index ==
-                      levels.length -
-                          1,
-              onTap: () =>
-                  _openLevel(
-                level,
-              ),
+              level: level,
+              decorPlacement: _decorPlacements[level.number],
+              alignment: _alignmentForIndex(index),
+              nextAlignment: index < levels.length - 1
+                  ? _alignmentForIndex(index + 1)
+                  : null,
+              isLast: index == levels.length - 1,
+              onTap: () => _openLevel(level),
             ),
           ],
         );
@@ -659,28 +412,20 @@ class _LevelMapScreenState
     );
   }
 
-  bool _shouldShowSectionHeader(
-    int index,
-    List<_MapLevel> levels,
-  ) {
-    if (index == 0) {
-      return true;
-    }
-
-    return levels[index]
-            .data
-            .difficulty !=
-        levels[index - 1]
-            .data
-            .difficulty;
+  bool _shouldShowSectionHeader(int level) {
+    return level == 1 ||
+        level == 21 ||
+        level == 41 ||
+        level == 61 ||
+        level == 81;
   }
 
-  double _alignmentForIndex(
-    int index,
-  ) {
-    /// Repeating curved path:
-    ///
-    /// left → center → right → center
+  double _alignmentForIndex(int index) {
+    // Repeating curved path:
+    //
+    // left → center → right → center
+    //
+    // This gives the level map a more organic game-map feel.
     switch (index % 4) {
       case 0:
         return -0.62;
@@ -697,10 +442,10 @@ class _LevelMapScreenState
   }
 }
 
-class _JourneyLevelItem
-    extends StatelessWidget {
+class _JourneyLevelItem extends StatelessWidget {
   const _JourneyLevelItem({
     required this.level,
+    required this.decorPlacement,
     required this.alignment,
     required this.nextAlignment,
     required this.isLast,
@@ -708,94 +453,63 @@ class _JourneyLevelItem
   });
 
   final _MapLevel level;
-
+  final _DecorPlacement? decorPlacement;
   final double alignment;
-
   final double? nextAlignment;
-
   final bool isLast;
-
   final VoidCallback onTap;
 
   @override
-  Widget build(
-    BuildContext context,
-  ) {
-    const height =
-        126.0;
+  Widget build(BuildContext context) {
+    const height = 126.0;
 
     return SizedBox(
-      height:
-          height,
+      height: height,
       child: LayoutBuilder(
-        builder: (
-          context,
-          constraints,
-        ) {
-          final centerX =
-              _xFromAlignment(
-            constraints.maxWidth,
-            alignment,
-          );
+        builder: (context, constraints) {
+          final centerX = _xFromAlignment(constraints.maxWidth, alignment);
 
-          final nextCenterX =
-              nextAlignment == null
-                  ? centerX
-                  : _xFromAlignment(
-                      constraints
-                          .maxWidth,
-                      nextAlignment!,
-                    );
+          final nextCenterX = nextAlignment == null
+              ? centerX
+              : _xFromAlignment(constraints.maxWidth, nextAlignment!);
+          final decorPocket = decorPlacement == null || isLast
+              ? null
+              : _decorPocketForCurve(
+                  width: constraints.maxWidth,
+                  height: height,
+                  startX: centerX,
+                  endX: nextCenterX,
+                  requestedSize: decorPlacement!.size,
+                );
 
           return Stack(
-            clipBehavior:
-                Clip.none,
+            clipBehavior: Clip.none,
             children: [
+              if (decorPlacement != null && decorPocket != null)
+                Positioned(
+                  left: decorPocket.center.dx - decorPocket.size / 2,
+                  top: decorPocket.center.dy - decorPocket.size / 2,
+                  child: _DecorRangoli(
+                    placement: decorPlacement!,
+                    size: decorPocket.size,
+                    rotateY: decorPocket.isLeft ? 0.025 : -0.025,
+                  ),
+                ),
+
               if (!isLast)
                 Positioned.fill(
-                  child:
-                      CustomPaint(
-                    painter:
-                        _JourneyConnectorPainter(
-                      startX:
-                          centerX,
-                      endX:
-                          nextCenterX,
-                      isCompleted:
-                          level.state ==
-                              LevelButtonState
-                                  .completed,
+                  child: CustomPaint(
+                    painter: _JourneyConnectorPainter(
+                      startX: centerX,
+                      endX: nextCenterX,
+                      isCompleted: level.state == _LevelState.completed,
                     ),
                   ),
                 ),
 
               Align(
-                alignment:
-                    Alignment(
-                  alignment,
-                  -0.30,
-                ),
-                child:
-                    LevelButton(
-                  levelNumber:
-                      level.number,
-                  state:
-                      level.state,
-                  stars:
-                      level.stars,
-                  size:
-                      level.state ==
-                              LevelButtonState
-                                  .current
-                          ? AppSizes
-                              .currentLevelNodeSize
-                          : AppSizes
-                              .levelNodeSize,
-                  showStars:
-                      true,
-                  onPressed:
-                      onTap,
-                ),
+                alignment: Alignment(alignment, -0.30),
+                child: _LevelNode(level: level, onTap: onTap),
               ),
             ],
           );
@@ -804,48 +518,354 @@ class _JourneyLevelItem
     );
   }
 
-  double _xFromAlignment(
-    double width,
-    double alignment,
-  ) {
-    return ((alignment + 1) /
-            2) *
-        width;
+  double _xFromAlignment(double width, double alignment) {
+    return ((alignment + 1) / 2) * width;
+  }
+
+  _DecorPocket? _decorPocketForCurve({
+    required double width,
+    required double height,
+    required double startX,
+    required double endX,
+    required double requestedSize,
+  }) {
+    const curveClearance = 54.0;
+    final leftPocketWidth = math.max(
+      0.0,
+      math.min(startX, endX) - curveClearance,
+    );
+    final rightPocketStart = math.max(startX, endX) + curveClearance;
+    final rightPocketWidth = math.max(0.0, width - rightPocketStart);
+    final isLeft = leftPocketWidth > rightPocketWidth;
+    final availableWidth = isLeft ? leftPocketWidth : rightPocketWidth;
+
+    if (availableWidth < 90) return null;
+
+    final size = math.min(requestedSize, math.min(140.0, availableWidth - 8));
+    final centerX = isLeft
+        ? leftPocketWidth / 2
+        : rightPocketStart + rightPocketWidth / 2;
+
+    return _DecorPocket(
+      center: Offset(centerX, height * 0.72),
+      size: size,
+      isLeft: isLeft,
+    );
   }
 }
 
-class _SectionHeader
-    extends StatelessWidget {
-  const _SectionHeader({
-    required this.title,
-    required this.rangeText,
+class _DecorPlacement {
+  const _DecorPlacement({
+    required this.assetPath,
+    required this.size,
+    required this.rotateX,
+    required this.rotateZ,
   });
 
-  final String title;
+  final String assetPath;
+  final double size;
+  final double rotateX;
+  final double rotateZ;
+}
 
-  final String rangeText;
+class _DecorPocket {
+  const _DecorPocket({
+    required this.center,
+    required this.size,
+    required this.isLeft,
+  });
+
+  final Offset center;
+  final double size;
+  final bool isLeft;
+}
+
+class _DecorRangoli extends StatelessWidget {
+  const _DecorRangoli({
+    required this.placement,
+    required this.size,
+    required this.rotateY,
+  });
+
+  final _DecorPlacement placement;
+  final double size;
+  final double rotateY;
 
   @override
-  Widget build(
-    BuildContext context,
-  ) {
-    final icon =
-        switch (title) {
-      'Beginner' =>
-        Icons.spa_rounded,
-      'Easy' =>
-        Icons.local_florist_rounded,
-      'Medium' =>
-        Icons.auto_awesome_rounded,
-      'Hard' =>
-        Icons.whatshot_rounded,
-      _ =>
-        Icons.workspace_premium_rounded,
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: SizedBox.square(
+        dimension: size,
+        child: Stack(
+          alignment: Alignment.center,
+          clipBehavior: Clip.none,
+          children: [
+            Positioned(
+              bottom: size * 0.02,
+              child: Container(
+                width: size * 0.70,
+                height: size * 0.16,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(size),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF4A2D24).withValues(alpha: 0.18),
+                      blurRadius: 20,
+                      spreadRadius: 1,
+                      offset: const Offset(0, 10),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Transform(
+              alignment: Alignment.center,
+              transformHitTests: false,
+              transform: Matrix4.identity()
+                ..setEntry(3, 2, 0.001)
+                ..rotateX(placement.rotateX)
+                ..rotateY(rotateY)
+                ..rotateZ(placement.rotateZ),
+              child: Image.asset(
+                placement.assetPath,
+                width: size,
+                height: size,
+                fit: BoxFit.contain,
+                filterQuality: FilterQuality.high,
+                errorBuilder: (context, error, stackTrace) {
+                  return const SizedBox.shrink();
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LevelNode extends StatefulWidget {
+  const _LevelNode({required this.level, required this.onTap});
+
+  final _MapLevel level;
+  final VoidCallback onTap;
+
+  @override
+  State<_LevelNode> createState() => _LevelNodeState();
+}
+
+class _LevelNodeState extends State<_LevelNode>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _pulse;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1200),
+    );
+
+    _pulse = Tween<double>(
+      begin: 1,
+      end: 1.08,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
+
+    if (widget.level.state == _LevelState.current) {
+      _controller.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _LevelNode oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    final wasCurrent = oldWidget.level.state == _LevelState.current;
+    final isCurrent = widget.level.state == _LevelState.current;
+
+    if (!wasCurrent && isCurrent) {
+      _controller.repeat(reverse: true);
+    } else if (wasCurrent && !isCurrent) {
+      _controller
+        ..stop()
+        ..value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isCurrent = widget.level.state == _LevelState.current;
+
+    final node = GestureDetector(
+      onTap: widget.onTap,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: isCurrent
+                ? AppSizes.currentLevelNodeSize
+                : AppSizes.levelNodeSize,
+            height: isCurrent
+                ? AppSizes.currentLevelNodeSize
+                : AppSizes.levelNodeSize,
+            decoration: _nodeDecoration(),
+            child: Center(child: _nodeContent(context)),
+          ),
+
+          const SizedBox(height: 5),
+
+          _StarRow(
+            stars: widget.level.stars,
+            locked: widget.level.state == _LevelState.locked,
+          ),
+        ],
+      ),
+    );
+
+    if (!isCurrent) {
+      return node;
+    }
+
+    return ScaleTransition(scale: _pulse, child: node);
+  }
+
+  BoxDecoration _nodeDecoration() {
+    switch (widget.level.state) {
+      case _LevelState.completed:
+        return BoxDecoration(
+          gradient: AppColors.rewardGradient,
+          shape: BoxShape.circle,
+          border: Border.all(color: AppColors.white, width: 4),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.gold.withValues(alpha: 0.35),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        );
+
+      case _LevelState.current:
+        return BoxDecoration(
+          gradient: AppColors.playButtonGradient,
+          shape: BoxShape.circle,
+          border: Border.all(color: AppColors.gold, width: 4),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.primary.withValues(alpha: 0.35),
+              blurRadius: 22,
+              spreadRadius: 2,
+            ),
+          ],
+        );
+
+      case _LevelState.unlocked:
+        return BoxDecoration(
+          color: AppColors.surface,
+          shape: BoxShape.circle,
+          border: Border.all(color: AppColors.primary, width: 3),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.primary.withValues(alpha: 0.14),
+              blurRadius: 14,
+              offset: const Offset(0, 5),
+            ),
+          ],
+        );
+
+      case _LevelState.locked:
+        return BoxDecoration(
+          color: AppColors.disabled,
+          shape: BoxShape.circle,
+          border: Border.all(color: AppColors.white, width: 3),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.deepPurple.withValues(alpha: 0.08),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        );
+    }
+  }
+
+  Widget _nodeContent(BuildContext context) {
+    if (widget.level.state == _LevelState.locked) {
+      return const Icon(
+        Icons.lock_rounded,
+        color: AppColors.textSecondary,
+        size: 26,
+      );
+    }
+
+    final textColor = widget.level.state == _LevelState.unlocked
+        ? AppColors.primary
+        : AppColors.white;
+
+    return Text(
+      '${widget.level.number}',
+      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+        color: textColor,
+        fontSize: 18,
+        fontWeight: FontWeight.w800,
+      ),
+    );
+  }
+}
+
+class _StarRow extends StatelessWidget {
+  const _StarRow({required this.stars, required this.locked});
+
+  final int stars;
+  final bool locked;
+
+  @override
+  Widget build(BuildContext context) {
+    if (locked) {
+      return const SizedBox(height: 16);
+    }
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: List.generate(3, (index) {
+        final earned = index < stars;
+
+        return Icon(
+          earned ? Icons.star_rounded : Icons.star_border_rounded,
+          size: AppSizes.starSizeSmall,
+          color: earned ? AppColors.gold : AppColors.rangoliDotInactive,
+        );
+      }),
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({required this.title, required this.levelNumber});
+
+  final String title;
+  final int levelNumber;
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = switch (title) {
+      'Beginner' => Icons.spa_rounded,
+      'Easy' => Icons.local_florist_rounded,
+      'Medium' => Icons.auto_awesome_rounded,
+      'Hard' => Icons.whatshot_rounded,
+      _ => Icons.workspace_premium_rounded,
     };
 
     return Padding(
-      padding:
-          const EdgeInsets.fromLTRB(
+      padding: const EdgeInsets.fromLTRB(
         AppSizes.spaceLG,
         AppSizes.spaceLG,
         AppSizes.spaceLG,
@@ -856,88 +876,57 @@ class _SectionHeader
           Container(
             width: 42,
             height: 42,
-            decoration:
-                BoxDecoration(
-              gradient:
-                  AppColors.primaryGradient,
-              shape:
-                  BoxShape.circle,
+            decoration: BoxDecoration(
+              gradient: AppColors.primaryGradient,
+              shape: BoxShape.circle,
               boxShadow: [
                 BoxShadow(
-                  color:
-                      AppColors
-                          .primary
-                          .withValues(
-                    alpha: 0.20,
-                  ),
+                  color: AppColors.primary.withValues(alpha: 0.20),
                   blurRadius: 12,
                 ),
               ],
             ),
-            child: Icon(
-              icon,
-              color:
-                  AppColors.gold,
-              size: 22,
-            ),
+            child: Icon(icon, color: AppColors.gold, size: 22),
           ),
 
-          const SizedBox(
-            width:
-                AppSizes.spaceSM,
-          ),
+          const SizedBox(width: AppSizes.spaceSM),
 
           Column(
-            crossAxisAlignment:
-                CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 title,
-                style:
-                    Theme.of(context)
-                        .textTheme
-                        .headlineSmall
-                        ?.copyWith(
-                          color:
-                              AppColors
-                                  .deepPurple,
-                          fontWeight:
-                              FontWeight
-                                  .w700,
-                        ),
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  color: AppColors.deepPurple,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               Text(
-                rangeText,
-                style:
-                    Theme.of(context)
-                        .textTheme
-                        .bodySmall
-                        ?.copyWith(
-                          color:
-                              AppColors
-                                  .textSecondary,
-                        ),
+                _rangeText(levelNumber),
+                style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
           ),
 
-          const SizedBox(
-            width:
-                AppSizes.spaceMD,
-          ),
+          const SizedBox(width: AppSizes.spaceMD),
 
-          const Expanded(
-            child:
-                Divider(),
-          ),
+          const Expanded(child: Divider()),
         ],
       ),
     );
   }
+
+  String _rangeText(int level) {
+    if (level == 1) return 'Levels 1 – 20';
+    if (level == 21) return 'Levels 21 – 40';
+    if (level == 41) return 'Levels 41 – 60';
+    if (level == 61) return 'Levels 61 – 80';
+
+    return 'Levels 81 – 100';
+  }
 }
 
-class _JourneyConnectorPainter
-    extends CustomPainter {
+class _JourneyConnectorPainter extends CustomPainter {
   const _JourneyConnectorPainter({
     required this.startX,
     required this.endX,
@@ -945,43 +934,22 @@ class _JourneyConnectorPainter
   });
 
   final double startX;
-
   final double endX;
-
   final bool isCompleted;
 
   @override
-  void paint(
-    Canvas canvas,
-    Size size,
-  ) {
-    final paint =
-        Paint()
-          ..color =
-              isCompleted
-                  ? AppColors.gold
-                      .withValues(
-                      alpha: 0.65,
-                    )
-                  : AppColors
-                      .rangoliDotInactive
-                      .withValues(
-                      alpha: 0.65,
-                    )
-          ..strokeWidth = 4
-          ..style =
-              PaintingStyle.stroke
-          ..strokeCap =
-              StrokeCap.round
-          ..isAntiAlias = true;
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = isCompleted
+          ? AppColors.gold.withValues(alpha: 0.65)
+          : AppColors.rangoliDotInactive.withValues(alpha: 0.65)
+      ..strokeWidth = 4
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
 
-    final path =
-        Path();
+    final path = Path();
 
-    path.moveTo(
-      startX,
-      70,
-    );
+    path.moveTo(startX, 70);
 
     path.cubicTo(
       startX,
@@ -992,344 +960,221 @@ class _JourneyConnectorPainter
       size.height,
     );
 
-    canvas.drawPath(
-      path,
-      paint,
-    );
+    canvas.drawPath(path, paint);
 
-    final dotPaint =
-        Paint()
-          ..color =
-              paint.color
-          ..isAntiAlias = true;
+    final dotPaint = Paint()..color = paint.color;
 
     const dotCount = 5;
 
-    for (
-      var i = 1;
-      i <= dotCount;
-      i++
-    ) {
-      final t =
-          i /
-          (dotCount + 1);
+    for (var i = 1; i <= dotCount; i++) {
+      final t = i / (dotCount + 1);
 
-      final point =
-          _cubicPoint(
+      final point = _cubicPoint(
         t,
-        Offset(
-          startX,
-          70,
-        ),
-        Offset(
-          startX,
-          size.height * 0.82,
-        ),
-        Offset(
-          endX,
-          size.height * 0.18,
-        ),
-        Offset(
-          endX,
-          size.height,
-        ),
+        Offset(startX, 70),
+        Offset(startX, size.height * 0.82),
+        Offset(endX, size.height * 0.18),
+        Offset(endX, size.height),
       );
 
-      canvas.drawCircle(
-        point,
-        2.2,
-        dotPaint,
-      );
+      canvas.drawCircle(point, 2.2, dotPaint);
     }
   }
 
-  Offset _cubicPoint(
-    double t,
-    Offset p0,
-    Offset p1,
-    Offset p2,
-    Offset p3,
-  ) {
-    final oneMinusT =
-        1 - t;
+  Offset _cubicPoint(double t, Offset p0, Offset p1, Offset p2, Offset p3) {
+    final oneMinusT = 1 - t;
 
     return Offset(
-      oneMinusT *
-              oneMinusT *
-              oneMinusT *
-              p0.dx +
-          3 *
-              oneMinusT *
-              oneMinusT *
-              t *
-              p1.dx +
-          3 *
-              oneMinusT *
-              t *
-              t *
-              p2.dx +
-          t *
-              t *
-              t *
-              p3.dx,
-      oneMinusT *
-              oneMinusT *
-              oneMinusT *
-              p0.dy +
-          3 *
-              oneMinusT *
-              oneMinusT *
-              t *
-              p1.dy +
-          3 *
-              oneMinusT *
-              t *
-              t *
-              p2.dy +
-          t *
-              t *
-              t *
-              p3.dy,
+      oneMinusT * oneMinusT * oneMinusT * p0.dx +
+          3 * oneMinusT * oneMinusT * t * p1.dx +
+          3 * oneMinusT * t * t * p2.dx +
+          t * t * t * p3.dx,
+      oneMinusT * oneMinusT * oneMinusT * p0.dy +
+          3 * oneMinusT * oneMinusT * t * p1.dy +
+          3 * oneMinusT * t * t * p2.dy +
+          t * t * t * p3.dy,
     );
   }
 
   @override
-  bool shouldRepaint(
-    covariant _JourneyConnectorPainter
-        oldDelegate,
-  ) {
-    return oldDelegate.startX !=
-            startX ||
-        oldDelegate.endX !=
-            endX ||
-        oldDelegate.isCompleted !=
-            isCompleted;
+  bool shouldRepaint(covariant _JourneyConnectorPainter oldDelegate) {
+    return oldDelegate.startX != startX ||
+        oldDelegate.endX != endX ||
+        oldDelegate.isCompleted != isCompleted;
   }
 }
 
-class _LevelMapBackground
-    extends StatelessWidget {
+class _LevelMapBackground extends StatelessWidget {
   const _LevelMapBackground();
 
   @override
-  Widget build(
-    BuildContext context,
-  ) {
-    return CustomPaint(
-      painter:
-          _LevelMapBackgroundPainter(),
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color(0xFFEADCF8),
+                    Color(0xFFF8F1F8),
+                    Color(0xFFF8EEDB),
+                  ],
+                  stops: [0, 0.48, 1],
+                ),
+              ),
+            ),
+            Positioned(
+              left: -70,
+              top: constraints.maxHeight * 0.08,
+              child: const _BackgroundGlow(size: 220, color: Color(0xFFD9C1F6)),
+            ),
+            Positioned(
+              right: -85,
+              top: constraints.maxHeight * 0.27,
+              child: const _BackgroundGlow(size: 250, color: Color(0xFFFFD8B2)),
+            ),
+            Positioned(
+              left: constraints.maxWidth * 0.18,
+              bottom: constraints.maxHeight * 0.18,
+              child: const _BackgroundGlow(size: 190, color: Color(0xFFF6C3D6)),
+            ),
+            Positioned(
+              right: -45,
+              bottom: -35,
+              child: const _BackgroundGlow(size: 210, color: Color(0xFFD9C1F6)),
+            ),
+            const CustomPaint(painter: _FestiveSpeckPainter()),
+          ],
+        );
+      },
     );
   }
 }
 
-class _LevelMapBackgroundPainter
-    extends CustomPainter {
+class _BackgroundGlow extends StatelessWidget {
+  const _BackgroundGlow({required this.size, required this.color});
+
+  final double size;
+  final Color color;
+
   @override
-  void paint(
-    Canvas canvas,
-    Size size,
-  ) {
-    final purplePaint =
-        Paint()
-          ..color =
-              AppColors.primary
-                  .withValues(
-            alpha: 0.035,
-          )
-          ..style =
-              PaintingStyle.stroke
-          ..strokeWidth = 1.5
-          ..isAntiAlias = true;
-
-    final goldPaint =
-        Paint()
-          ..color =
-              AppColors.gold
-                  .withValues(
-            alpha: 0.11,
-          )
-          ..isAntiAlias = true;
-
-    _drawRangoliFlower(
-      canvas,
-      Offset(
-        size.width * 0.04,
-        size.height * 0.28,
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: RadialGradient(
+            colors: [
+              color.withValues(alpha: 0.36),
+              color.withValues(alpha: 0.14),
+              color.withValues(alpha: 0),
+            ],
+            stops: const [0, 0.52, 1],
+          ),
+        ),
       ),
-      70,
-      purplePaint,
     );
+  }
+}
 
-    _drawRangoliFlower(
-      canvas,
-      Offset(
-        size.width * 0.96,
-        size.height * 0.70,
-      ),
-      95,
-      purplePaint,
-    );
+class _FestiveSpeckPainter extends CustomPainter {
+  const _FestiveSpeckPainter();
 
-    const dots = [
-      Offset(
-        0.08,
-        0.12,
-      ),
-      Offset(
-        0.90,
-        0.18,
-      ),
-      Offset(
-        0.12,
-        0.48,
-      ),
-      Offset(
-        0.88,
-        0.51,
-      ),
-      Offset(
-        0.17,
-        0.78,
-      ),
-      Offset(
-        0.82,
-        0.90,
-      ),
+  @override
+  void paint(Canvas canvas, Size size) {
+    const specks = <Offset>[
+      Offset(0.08, 0.10),
+      Offset(0.24, 0.16),
+      Offset(0.72, 0.11),
+      Offset(0.91, 0.19),
+      Offset(0.14, 0.27),
+      Offset(0.82, 0.32),
+      Offset(0.32, 0.38),
+      Offset(0.94, 0.44),
+      Offset(0.07, 0.49),
+      Offset(0.61, 0.53),
+      Offset(0.20, 0.61),
+      Offset(0.87, 0.66),
+      Offset(0.42, 0.71),
+      Offset(0.10, 0.79),
+      Offset(0.70, 0.82),
+      Offset(0.93, 0.89),
+      Offset(0.28, 0.93),
+      Offset(0.56, 0.96),
+    ];
+    const colors = <Color>[
+      Color(0xFFB98BDC),
+      Color(0xFFE5A43A),
+      Color(0xFFE596B5),
     ];
 
-    for (final dot in dots) {
+    for (var index = 0; index < specks.length; index++) {
+      final speck = specks[index];
+      final paint = Paint()
+        ..color = colors[index % colors.length].withValues(
+          alpha: index.isEven ? 0.24 : 0.17,
+        )
+        ..isAntiAlias = true;
+
       canvas.drawCircle(
-        Offset(
-          dot.dx *
-              size.width,
-          dot.dy *
-              size.height,
-        ),
-        3,
-        goldPaint,
-      );
-    }
-  }
-
-  void _drawRangoliFlower(
-    Canvas canvas,
-    Offset center,
-    double radius,
-    Paint paint,
-  ) {
-    for (
-      var i = 0;
-      i < 8;
-      i++
-    ) {
-      final angle =
-          math.pi *
-          2 *
-          i /
-          8;
-
-      canvas.save();
-
-      canvas.translate(
-        center.dx,
-        center.dy,
-      );
-
-      canvas.rotate(
-        angle,
-      );
-
-      canvas.drawOval(
-        Rect.fromCenter(
-          center:
-              Offset(
-            0,
-            -radius * 0.45,
-          ),
-          width:
-              radius * 0.28,
-          height:
-              radius * 0.80,
-        ),
+        Offset(speck.dx * size.width, speck.dy * size.height),
+        index % 4 == 0 ? 2.4 : 1.6,
         paint,
       );
-
-      canvas.restore();
     }
   }
 
   @override
-  bool shouldRepaint(
-    covariant CustomPainter
-        oldDelegate,
-  ) {
+  bool shouldRepaint(covariant CustomPainter oldDelegate) {
     return false;
   }
 }
 
-class _CircularButton
-    extends StatelessWidget {
-  const _CircularButton({
-    required this.icon,
-    required this.onTap,
-  });
+class _CircularButton extends StatelessWidget {
+  const _CircularButton({required this.icon, required this.onTap});
 
   final IconData icon;
-
   final VoidCallback onTap;
 
   @override
-  Widget build(
-    BuildContext context,
-  ) {
+  Widget build(BuildContext context) {
     return Material(
-      color:
-          AppColors.surface,
-      shape:
-          const CircleBorder(),
+      color: AppColors.surface,
+      shape: const CircleBorder(),
       elevation: 2,
-      shadowColor:
-          AppColors.deepPurple
-              .withValues(
-        alpha: 0.15,
-      ),
+      shadowColor: AppColors.deepPurple.withValues(alpha: 0.15),
       child: InkWell(
-        onTap:
-            onTap,
-        customBorder:
-            const CircleBorder(),
+        onTap: onTap,
+        customBorder: const CircleBorder(),
         child: SizedBox(
-          width:
-              AppSizes.iconButtonSize,
-          height:
-              AppSizes.iconButtonSize,
-          child: Icon(
-            icon,
-            color:
-                AppColors.primary,
-          ),
+          width: AppSizes.iconButtonSize,
+          height: AppSizes.iconButtonSize,
+          child: Icon(icon, color: AppColors.primary),
         ),
       ),
     );
   }
 }
 
+enum _LevelState { completed, current, unlocked, locked }
+
 class _MapLevel {
   const _MapLevel({
-    required this.data,
+    required this.number,
+    required this.difficulty,
     required this.stars,
     required this.state,
   });
 
-  final RangoliLevel data;
-
+  final int number;
+  final String difficulty;
   final int stars;
-
-  final LevelButtonState state;
-
-  int get number =>
-      data.id;
-
-  String get difficulty =>
-      data.difficultyLabel;
+  final _LevelState state;
 }
